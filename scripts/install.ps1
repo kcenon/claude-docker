@@ -778,7 +778,7 @@ function Invoke-TUIBuild {
         # The prebuilt-binary offer that used to be here fetched
         # releases/latest, and this repository publishes no releases -- so it
         # could only fail, after asking the user to wait for it.
-        Write-LogInfo "The TUI is built from source; install Go 1.24+ and re-run 'scripts\claude-docker.ps1 build-tui' later."
+        Write-LogInfo "The TUI is built from source; install Go 1.25+ and re-run 'scripts\claude-docker.ps1 build-tui' later."
         if (Read-Confirmation -Question 'Install Go automatically now?' -Default 'y') {
             if (-not (Install-Prerequisite -Tool 'go')) {
                 Write-LogWarn 'Failed to install Go. Skipping TUI build.'

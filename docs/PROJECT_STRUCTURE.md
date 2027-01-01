@@ -31,7 +31,7 @@ claude-docker/
 +-- .gitignore
 +-- .gitattributes                     LF line endings
 +-- .github/                           Dependency updates and contribution guidance
-|   +-- workflows/                     CI, documentation audit and cross-platform TUI release automation
+|   +-- workflows/                     CI, documentation audit, installer checksum check and cross-platform TUI release automation
 +-- CONTRIBUTING.md                    Contribution and verification requirements
 +-- LICENSE                            BSD 3-Clause
 +-- README.md                          Entry page: status, quick start, command summary
@@ -57,6 +57,7 @@ claude-docker/
 |   +-- test-concurrent-git.ps1        E2E test (PowerShell)
 |   +-- test-entrypoint-settings.sh    Entrypoint settings normalization test (bash)
 |   +-- readme_lint.py                 README evidence lint (docs/README_POLICY.md)
+|   +-- check-installer-checksum.py    Claude installer checksum drift check (docs/MAINTENANCE.md)
 |   +-- lib/
 |       +-- worktrees.sh               Which git worktrees the removers may delete (bash)
 |       +-- parse_env.sh               Shared .env parser (bash)
