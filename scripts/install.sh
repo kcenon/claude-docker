@@ -408,7 +408,7 @@ check_git() {
     return 1
 }
 
-# check_go returns 0 if Go toolchain is available at version >= 1.21.
+# check_go returns 0 if Go toolchain is available at version >= 1.25.
 # Go is OPTIONAL — used only to build the TUI dashboard binary.
 check_go() {
     if ! check_command go; then
@@ -419,11 +419,11 @@ check_go() {
     [[ -z "$raw" ]] && return 1
     major="${raw%%.*}"
     minor="${raw##*.}"
-    if (( major > 1 )) || { (( major == 1 )) && (( minor >= 21 )); }; then
+    if (( major > 1 )) || { (( major == 1 )) && (( minor >= 25 )); }; then
         log_success "Go $raw detected (TUI build available)"
         return 0
     fi
-    log_warn "Go $raw detected but version < 1.21 — TUI build will be skipped"
+    log_warn "Go $raw detected but version < 1.25 — TUI build will be skipped"
     return 1
 }
 
@@ -987,7 +987,7 @@ build_tui() {
         # The prebuilt-binary offer that used to be here fetched
         # releases/latest, and this repository publishes no releases -- so it
         # could only fail, after asking the user to wait for it.
-        log_info "The TUI is built from source; install Go 1.24+ and re-run 'scripts/claude-docker build-tui' later."
+        log_info "The TUI is built from source; install Go 1.25+ and re-run 'scripts/claude-docker build-tui' later."
         if prompt_confirm "Install Go automatically now?" "y"; then
             install_prerequisite go || {
                 log_warn "Failed to install Go. Skipping TUI build."

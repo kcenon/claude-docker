@@ -919,7 +919,7 @@ cmd_tui() {
         # the user their download had failed rather than that they need Go.
         log_error "TUI binary not found at $tui_bin."
         echo -e "  Run ${GREEN}scripts/claude-docker build-tui${NC} to build it."
-        echo -e "  Requires a Go 1.24+ toolchain. Install with ${DIM}brew install go${NC} or ${DIM}apt install golang-go${NC}."
+        echo -e "  Requires a Go 1.25+ toolchain. Install with ${DIM}brew install go${NC} or ${DIM}apt install golang-go${NC}."
         exit 1
     fi
     exec "$tui_bin" "$@"
@@ -934,7 +934,7 @@ cmd_build_tui() {
     local tui_bin="$tui_dir/claude-docker-tui"
     if ! command -v go >/dev/null 2>&1; then
         log_error "Go toolchain not found; the TUI is built from source."
-        echo -e "  Install Go 1.24+:"
+        echo -e "  Install Go 1.25+:"
         echo -e "  macOS:  ${DIM}brew install go${NC}"
         echo -e "  Linux:  ${DIM}sudo apt install golang-go${NC}"
         exit 1

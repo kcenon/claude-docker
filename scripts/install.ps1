@@ -169,7 +169,7 @@ function Test-NodeInstalled {
     return $false
 }
 
-# Test-GoInstalled returns $true when Go >= 1.21 is available.
+# Test-GoInstalled returns $true when Go >= 1.25 is available.
 # Go is OPTIONAL — only required for building the TUI dashboard binary.
 function Test-GoInstalled {
     if (-not (Test-Command 'go')) { return $false }
@@ -178,11 +178,11 @@ function Test-GoInstalled {
     $parts = $raw.Split('.')
     [int]$major = $parts[0]
     [int]$minor = $parts[1]
-    if ($major -gt 1 -or ($major -eq 1 -and $minor -ge 21)) {
+    if ($major -gt 1 -or ($major -eq 1 -and $minor -ge 25)) {
         Write-LogSuccess "Go $raw detected (TUI build available)"
         return $true
     }
-    Write-LogWarn "Go $raw detected but version < 1.21 — TUI build will be skipped"
+    Write-LogWarn "Go $raw detected but version < 1.25 — TUI build will be skipped"
     return $false
 }
 
@@ -778,7 +778,7 @@ function Invoke-TUIBuild {
         # The prebuilt-binary offer that used to be here fetched
         # releases/latest, and this repository publishes no releases -- so it
         # could only fail, after asking the user to wait for it.
-        Write-LogInfo "The TUI is built from source; install Go 1.24+ and re-run 'scripts\claude-docker.ps1 build-tui' later."
+        Write-LogInfo "The TUI is built from source; install Go 1.25+ and re-run 'scripts\claude-docker.ps1 build-tui' later."
         if (Read-Confirmation -Question 'Install Go automatically now?' -Default 'y') {
             if (-not (Install-Prerequisite -Tool 'go')) {
                 Write-LogWarn 'Failed to install Go. Skipping TUI build.'
