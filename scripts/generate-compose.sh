@@ -468,7 +468,7 @@ generate_base() {
             echo "    # Match the host user's UID/GID so bind-mounted paths"
             echo "    # (\${HOME}/${RT_STATE_DIR}/account-*) stay writable from"
             echo "    # inside the container. Falls back to 1000:1000 (the"
-            echo "    # upstream node:20-slim default) when UID/GID are unset."
+            echo "    # node user of the upstream Node image) when UID/GID are unset."
             echo "    user: \"\${UID:-1000}:\${GID:-1000}\""
             echo "    stdin_open: true"
             echo "    tty: true"
