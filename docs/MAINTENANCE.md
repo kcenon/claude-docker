@@ -133,3 +133,43 @@ and this page's visible prose with `FROM`, asserts that the expected references
 exist, and ignores fenced historical examples. Its behavior tests deliberately
 introduce stale tags. The first actual Dependabot Docker update on `develop`
 provides the live check of the automatic synchronization and dispatch path.
+
+## Claude Installer Checksum
+
+The image build stops when `https://claude.ai/install.sh` no longer matches
+`CLAUDE_INSTALLER_SHA256`. That refusal is intended, but nobody sees it until
+someone builds. The `Claude installer checksum` workflow therefore compares the
+published script with the `Dockerfile` of `main` and of `develop` once a day,
+without running it, and can also be dispatched manually. The schedule becomes
+active when the workflow reaches the default branch. A failed run is the
+notification; it changes nothing in the repository.
+
+`scripts/check-installer-checksum.py` runs the same check locally (it needs
+`curl`). Its exit status tells the two kinds of failure apart:
+
+| Status | Meaning | Action |
+|---|---|---|
+| 0 | The checksum matches. | None. |
+| 1 | The published script changed; image builds fail. | Update the checksum as described below. |
+| 2 | The check could not be made: the download failed or the `Dockerfile` could not be parsed. | Read the message and rerun. This says nothing about the checksum. |
+
+To update the checksum:
+
+1. Download the script without running it, and record its checksum:
+   ```bash
+   curl -fsSL https://claude.ai/install.sh -o claude-install.sh
+   sha256sum claude-install.sh   # macOS: shasum -a 256 claude-install.sh
+   ```
+2. Review the content of that file. The checksum only proves that a build runs
+   the script that was reviewed, so copying the new value without reading the
+   script removes the protection. Check where it downloads from, how it
+   verifies the binary, and what it writes outside the home directory.
+3. Set `ARG CLAUDE_INSTALLER_SHA256` in `Dockerfile` to the checksum of the
+   reviewed file.
+4. Bump `VERSION`, regenerate the compose files and update the README status
+   line, as in step 4 of [Bumping the Base Image](#bumping-the-base-image). The
+   `Dockerfile` is an image input, so without a new tag existing installations
+   keep their old image.
+5. Run `python3 scripts/check-installer-checksum.py` and build the image.
+   `main` stays broken until the change is released there; the workflow keeps
+   failing for that branch until then.

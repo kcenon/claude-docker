@@ -94,10 +94,10 @@ authentication status, GitHub login (including mismatches), and Claude's
 GitHub mode, the `g` action refreshes only the selected account and recreates
 only that service when it is running.
 
-Build with **Go 1.24+**, then launch from the repository root:
+Build with **Go 1.25+**, then launch from the repository root:
 
 ```bash
-scripts/claude-docker build-tui      # Build from source (requires Go 1.24+)
+scripts/claude-docker build-tui      # Build from source (requires Go 1.25+)
 scripts/claude-docker tui            # Launch dashboard
 scripts/claude-docker dashboard      # Alias of tui
 ```

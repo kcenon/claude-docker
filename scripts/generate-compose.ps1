@@ -525,7 +525,7 @@ function New-BaseCompose {
         [void]$sb.AppendLine("    # Match the host user's UID/GID so bind-mounted paths")
         [void]$sb.AppendLine("    # (`${HOME}/${RtStateDir}/account-*) stay writable from")
         [void]$sb.AppendLine('    # inside the container. Falls back to 1000:1000 (the')
-        [void]$sb.AppendLine('    # upstream node:20-slim default) when UID/GID are unset.')
+        [void]$sb.AppendLine('    # node user of the upstream Node image) when UID/GID are unset.')
         [void]$sb.AppendLine('    user: "${UID:-1000}:${GID:-1000}"')
         [void]$sb.AppendLine('    stdin_open: true')
         [void]$sb.AppendLine('    tty: true')

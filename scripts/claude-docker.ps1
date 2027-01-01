@@ -879,7 +879,7 @@ function Show-Help {
     Write-Host 'DASHBOARD' -ForegroundColor White
     Write-Host '  tui                   ' -ForegroundColor Green -NoNewline; Write-Host 'Launch multi-account dashboard TUI'
     Write-Host '  dashboard             ' -ForegroundColor Green -NoNewline; Write-Host 'Alias of tui'
-    Write-Host '  build-tui             ' -ForegroundColor Green -NoNewline; Write-Host 'Rebuild TUI dashboard binary (requires Go 1.24+)'
+    Write-Host '  build-tui             ' -ForegroundColor Green -NoNewline; Write-Host 'Rebuild TUI dashboard binary (requires Go 1.25+)'
     Write-Host ''
     Write-Host 'SCALING' -ForegroundColor White
     Write-Host '  scale <N>             ' -ForegroundColor Green -NoNewline; Write-Host "Set number of accounts (1-$(Get-MaxAccountCount)) transactionally"
@@ -917,7 +917,7 @@ function Invoke-Tui {
     if (-not (Test-Path $tuiBin)) {
         Write-Host "TUI binary not found at $tuiBin" -ForegroundColor Red
         Write-Host "  Run 'scripts\claude-docker.ps1 build-tui' to build it." -ForegroundColor White
-        Write-Host "  Requires Go 1.24+ toolchain. Install with 'winget install GoLang.Go' or from https://go.dev/dl/" -ForegroundColor DarkGray
+        Write-Host "  Requires Go 1.25+ toolchain. Install with 'winget install GoLang.Go' or from https://go.dev/dl/" -ForegroundColor DarkGray
         exit 1
     }
     & $tuiBin @Arguments
@@ -931,7 +931,7 @@ function Invoke-BuildTui {
         exit 1
     }
     if (-not (Get-Command 'go' -ErrorAction SilentlyContinue)) {
-        Write-Host 'Go toolchain not found. Install Go 1.24+ first:' -ForegroundColor Red
+        Write-Host 'Go toolchain not found. Install Go 1.25+ first:' -ForegroundColor Red
         Write-Host '  winget install GoLang.Go' -ForegroundColor DarkGray
         Write-Host '  or: https://go.dev/dl/' -ForegroundColor DarkGray
         exit 1
