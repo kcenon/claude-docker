@@ -10,7 +10,7 @@ package-lock.json
 node_modules/
 
 # TUI dashboard build artifacts (Go binary, built by install.sh or 'build-tui').
-# The binary is always built from source; Go 1.24+ is required for it. See
+# The binary is always built from source; Go 1.25+ is required for it. See
 # .github/workflows/release-tui.yml for the (so far unused) release pipeline.
 tui/claude-docker-tui
 tui/claude-docker-tui.exe

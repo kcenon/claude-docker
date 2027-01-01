@@ -987,7 +987,7 @@ build_tui() {
         # The prebuilt-binary offer that used to be here fetched
         # releases/latest, and this repository publishes no releases -- so it
         # could only fail, after asking the user to wait for it.
-        log_info "The TUI is built from source; install Go 1.24+ and re-run 'scripts/claude-docker build-tui' later."
+        log_info "The TUI is built from source; install Go 1.25+ and re-run 'scripts/claude-docker build-tui' later."
         if prompt_confirm "Install Go automatically now?" "y"; then
             install_prerequisite go || {
                 log_warn "Failed to install Go. Skipping TUI build."

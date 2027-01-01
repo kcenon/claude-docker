@@ -8,12 +8,12 @@ services:
       context: .
       args:
         CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-}
-    image: claude-code-base:${IMAGE_TAG:-2026.11.08}
+    image: claude-code-base:${IMAGE_TAG:-2027.01.02}
     working_dir: ${CONTAINER_PROJECT_DIR:-/project}
     # Match the host user's UID/GID so bind-mounted paths
     # (${HOME}/.claude-state/account-*) stay writable from
     # inside the container. Falls back to 1000:1000 (the
-    # upstream node:20-slim default) when UID/GID are unset.
+    # node user of the upstream Node image) when UID/GID are unset.
     user: "${UID:-1000}:${GID:-1000}"
     stdin_open: true
     tty: true
@@ -49,14 +49,14 @@ services:
     command: ["sleep", "infinity"]
 
   claude-b:
-    image: claude-code-base:${IMAGE_TAG:-2026.11.08}
+    image: claude-code-base:${IMAGE_TAG:-2027.01.02}
     depends_on:
       - claude-a
     working_dir: ${CONTAINER_PROJECT_DIR:-/project}
     # Match the host user's UID/GID so bind-mounted paths
     # (${HOME}/.claude-state/account-*) stay writable from
     # inside the container. Falls back to 1000:1000 (the
-    # upstream node:20-slim default) when UID/GID are unset.
+    # node user of the upstream Node image) when UID/GID are unset.
     user: "${UID:-1000}:${GID:-1000}"
     stdin_open: true
     tty: true

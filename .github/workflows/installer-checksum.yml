@@ -1,0 +1,37 @@
+name: Claude installer checksum
+
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-checksum
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Installer checksum (${{ matrix.base }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      # Drift on one branch must not cancel the report for the other.
+      fail-fast: false
+      matrix:
+        base: [develop, main]
+    steps:
+      # The script comes from the default checkout so that both branches get
+      # the same check, including one that does not carry the script yet.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.base }}
+          path: base
+          persist-credentials: false
+      - name: Compare the pinned checksum with the published installer
+        run: python3 scripts/check-installer-checksum.py --dockerfile base/Dockerfile
