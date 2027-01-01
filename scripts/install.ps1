@@ -169,7 +169,7 @@ function Test-NodeInstalled {
     return $false
 }
 
-# Test-GoInstalled returns $true when Go >= 1.25 is available.
+# Test-GoInstalled returns $true when Go >= 1.21 is available.
 # Go is OPTIONAL — only required for building the TUI dashboard binary.
 function Test-GoInstalled {
     if (-not (Test-Command 'go')) { return $false }
@@ -178,11 +178,11 @@ function Test-GoInstalled {
     $parts = $raw.Split('.')
     [int]$major = $parts[0]
     [int]$minor = $parts[1]
-    if ($major -gt 1 -or ($major -eq 1 -and $minor -ge 25)) {
+    if ($major -gt 1 -or ($major -eq 1 -and $minor -ge 21)) {
         Write-LogSuccess "Go $raw detected (TUI build available)"
         return $true
     }
-    Write-LogWarn "Go $raw detected but version < 1.25 — TUI build will be skipped"
+    Write-LogWarn "Go $raw detected but version < 1.21 — TUI build will be skipped"
     return $false
 }
 

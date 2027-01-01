@@ -408,7 +408,7 @@ check_git() {
     return 1
 }
 
-# check_go returns 0 if Go toolchain is available at version >= 1.25.
+# check_go returns 0 if Go toolchain is available at version >= 1.21.
 # Go is OPTIONAL — used only to build the TUI dashboard binary.
 check_go() {
     if ! check_command go; then
@@ -419,11 +419,11 @@ check_go() {
     [[ -z "$raw" ]] && return 1
     major="${raw%%.*}"
     minor="${raw##*.}"
-    if (( major > 1 )) || { (( major == 1 )) && (( minor >= 25 )); }; then
+    if (( major > 1 )) || { (( major == 1 )) && (( minor >= 21 )); }; then
         log_success "Go $raw detected (TUI build available)"
         return 0
     fi
-    log_warn "Go $raw detected but version < 1.25 — TUI build will be skipped"
+    log_warn "Go $raw detected but version < 1.21 — TUI build will be skipped"
     return 1
 }
 
