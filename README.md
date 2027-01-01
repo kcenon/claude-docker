@@ -17,14 +17,14 @@ and a `node_modules` volume rather than another image or source copy.
 - **Cross-platform** -- Linux, macOS, Windows (WSL2 or native PowerShell)
 - **Flexible authentication** -- Runtime-specific OAuth or API keys, plus shared or per-container GitHub identities
 - **Scalable to N instances** -- Use `scale` or `NUM_ACCOUNTS`; generators support up to 702 Excel-style suffixes
-- **TUI dashboard** -- A Bubble Tea-based terminal UI (`scripts/claude-docker tui`) for live multi-account monitoring; build from source with Go 1.24+
+- **TUI dashboard** -- A Bubble Tea-based terminal UI (`scripts/claude-docker tui`) for live multi-account monitoring; build from source with Go 1.25+
 
 ## Prerequisites
 
 - [Docker Engine](https://docs.docker.com/engine/install/) (Linux) or [Docker Desktop](https://www.docker.com/products/docker-desktop/) (macOS / Windows)
 - [Docker Compose](https://docs.docker.com/compose/) v2.24.4+ -- the worktree overlay uses the `!override` merge tag, without which the shared project mount leaks into every worktree container (see [`docs/ISOLATION.md`](docs/ISOLATION.md))
 - [Node.js](https://nodejs.org/) 20+ on the host (optional -- needed for `usage` subcommand token reports)
-- [Go](https://go.dev/dl/) 1.24+ (required for `build-tui`; optional for other CLI commands)
+- [Go](https://go.dev/dl/) 1.25+ (required for `build-tui`; optional for other CLI commands)
 - Git
 - Python 3.9+ (standard library only; shared host validation and lifecycle transactions)
 
@@ -150,7 +150,7 @@ scripts/claude-docker help       # Show all available commands
 | | `exec <service> [command...]` | Open a shell or run a command in a container |
 | | `gh-auth [target]` | Import shared or per-account host `gh` credentials |
 | **Usage Tracking** | `usage [type] [flags]` | Token usage report |
-| **Dashboard** | `build-tui` | Build the TUI from source; requires Go 1.24+ |
+| **Dashboard** | `build-tui` | Build the TUI from source; requires Go 1.25+ |
 | | `tui` (alias `dashboard`) | Launch the dashboard built by `build-tui` |
 | **Scaling** | `scale <N>` / `recover` | Stage, validate and apply account changes; recover an interrupted transaction |
 | **Advanced** | `config` | Show resolved compose configuration |

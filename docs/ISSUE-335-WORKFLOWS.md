@@ -110,7 +110,7 @@ pushes need no remote record; a failed push may retain its cleanup observations.
 The first account repeats its session after recreation. Claude must dispatch its
 SessionStart hook. `--terminal` exercises both accounts through the actual shell
 wrapper and a freshly compiled Go dashboard for every selected runtime. It
-requires Go 1.24+ on the test host. The binary and HOME are inside the disposable
+requires Go 1.25+ on the test host. The binary and HOME are inside the disposable
 fixture so project/state discovery cannot select the developer installation.
 The dashboard selects an account, attaches through `tea.ExecProcess`, exits the
 runtime with `/exit`, then must respond to a fresh help key before quitting.
