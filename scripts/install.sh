@@ -1260,7 +1260,8 @@ run_verification() {
     # field (authStatusArgs), word-split here like extraRunArgs.
     local auth_status_args=()
     read -ra auth_status_args <<< "$(runtime_field "$RUNTIME" "authStatusArgs")"
-    if "${COMPOSE_CMD[@]}" exec -T "$primary_svc" "$runtime_binary" "${auth_status_args[@]}" 2>/dev/null; then
+    # bash 3.2 treats an empty array as unset under nounset.
+    if "${COMPOSE_CMD[@]}" exec -T "$primary_svc" "$runtime_binary" ${auth_status_args[@]+"${auth_status_args[@]}"} 2>/dev/null; then
         log_success "Authentication verified"
     else
         log_warn "Authentication not verified (may need browser login or API key check)"

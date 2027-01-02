@@ -63,9 +63,14 @@ it into the account's directory. Credentials, conversations, logs, and caches
 are not linked; they stay in the writable account state directory.
 
 `antigravity-cli/settings.json` is not linked. The entrypoint builds it from the
-host file at every container start, so make lasting changes on the host. It sets
-or removes `modelProvider` according to the account's API key, as described
-below.
+host file at every container start, so make lasting changes on the host. Without
+a host file, as in `isolated` mode, it starts from the account's existing
+settings. It sets or removes `modelProvider` according to the account's API key,
+as described below.
+
+An installation that used the earlier Gemini CLI runtime keeps its
+`~/.gemini-state/` directory. No script manages that directory any more; it
+holds those accounts' logins, so remove it by hand once it is no longer needed.
 
 ### Authentication
 
@@ -156,6 +161,7 @@ runtime with this checklist:
    | `buildArg` | Build argument emitted by the Compose generators; the Dockerfile must also declare and use it, either to select the version or, when the installer cannot select one, only to verify it |
    | `bootstrapModule` | Module sourced by `entrypoint.sh` |
    | `skipPermissionsFlag`, `extraRunArgs`, `supportsUsage`, `mountsAgentsSkills` | CLI and TUI capabilities |
+   | `authStatusArgs` | Arguments the installers pass to the binary to check the login, such as `auth status` or `login --status` |
    | `credentialFiles`, `oauthCredentialFile` | Permission hardening and authentication detection |
 
    `installMethod` is descriptive metadata today; no code dynamically installs
@@ -174,8 +180,9 @@ runtime with this checklist:
 4. **Audit installer and authentication assumptions.** Registry-driven service
    naming, Compose generation, state creation, removal, and cleanup work
    automatically. The installers still include Claude-specific version/config
-   prompts and verify authentication with `<binary> auth status`; add explicit
-   handling when the new CLI uses a different contract.
+   prompts; add explicit handling when the new CLI uses a different contract.
+   They verify authentication with `<binary>` followed by the registry's
+   `authStatusArgs`.
 
 5. **Add verification and documentation.** At minimum, add a Compose fixture,
    bash/PowerShell generator-equivalence coverage, attach-argv coverage, and Go
