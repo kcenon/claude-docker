@@ -187,6 +187,7 @@ run_installer_step() {
         . "$PROJECT_ROOT/scripts/install.sh"
         # shellcheck disable=SC2034
         RUNTIME="$1" NUM_ACCOUNTS=1
+        # shellcheck disable=SC2034 # reason: read by the sourced installer step
         build_compose_cmd() { COMPOSE_CMD=(record_compose); }
         record_compose() { printf '%s\n' "$*" >> "$WORK/compose.log"; printf 'x-a\n%s-a\n' "$RUNTIME"; }
         "$2"
