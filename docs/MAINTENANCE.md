@@ -105,6 +105,10 @@ Security updates target `main`; follow the same checks there, then the
    | `README.md` | The status line names both the new VERSION and base image. |
    | `docker-compose*.yml` | Regenerate using `bash scripts/generate-compose.sh` without a `.env` present. |
 
+   A `VERSION` dated one day ahead of the clock that runs the command (UTC for
+   the scheduled workflow) keeps its day and gets the next revision, so a bump
+   made east of UTC does not block the workflow. A later date is refused.
+
    Keep any installation's `.env` intact. With unchanged generator defaults,
    only image-tag defaults in `docker-compose.yml` should change; inspect any
    other generated difference. Updating an existing PR's planned

@@ -2,7 +2,7 @@
 """Synchronize a pinned Node base, the image version, docs and Compose defaults."""
 
 import argparse
-from datetime import date
+from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
@@ -43,16 +43,20 @@ def verify_digest(image):
 
 def next_version(previous, today=None):
     # Multiple images on the same day still need distinct local Docker tags.
-    today = (today or date.today()).strftime("%Y.%m.%d")
+    today = today or date.today()
     if not re.fullmatch(r"\d{4}\.\d{2}\.\d{2}(?:\.[1-9]\d*)?", previous):
         raise ValueError("VERSION must be YYYY.MM.DD or YYYY.MM.DD.N")
     day = previous[:10]
-    if day > today:
+    # A maintainer east of UTC dates VERSION up to one day ahead of the UTC
+    # runner. Continue that day's revisions instead of refusing every update
+    # until the runner's midnight. Anything later is still a mistake.
+    if day > (today + timedelta(days=1)).strftime("%Y.%m.%d"):
         raise ValueError("VERSION is in the future")
+    today = today.strftime("%Y.%m.%d")
     if day < today:
         return today
     revision = int(previous[11:]) if len(previous) > 10 else 0
-    return f"{today}.{revision + 1}"
+    return f"{day}.{revision + 1}"
 
 
 def synchronize(root, image, version=None):
