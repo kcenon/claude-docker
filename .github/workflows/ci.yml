@@ -687,26 +687,43 @@ jobs:
           registry=tui/internal/config/runtimes.json
           rel="$(jq -er '.runtimes.agy.oauthCredentialFile' "$registry")"
           mount="$(jq -er '.runtimes.agy.containerConfigMount' "$registry")"
-          state="/tmp/claude-test/$(jq -er '.runtimes.agy.stateDir' "$registry")"
+          state_dir="$(jq -er '.runtimes.agy.stateDir' "$registry")"
 
           login_status() {
             bash scripts/claude-docker compose exec -T "$1" agy login --status 2>&1 || true
           }
+          # The host directory Docker bound to the account's config directory.
+          # Asked of Docker rather than derived from HOME: the runner's own
+          # HOME outranks the fixture's, as any shell value outranks .env.
+          host_dir() {
+            docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$mount\"}}{{.Source}}{{end}}{{end}}" \
+              "$(bash scripts/claude-docker compose ps -q "$1")"
+          }
+          src_a="$(host_dir agy-a)"
+          src_b="$(host_dir agy-b)"
+
           a_before="$(login_status agy-a)"
           b_before="$(login_status agy-b)"
           bash scripts/claude-docker compose exec -T agy-a \
             sh -c 'printf "not a token\n" > "$1"' _ "$mount/$rel"
+          # Looked up before agy runs again, so that this is about the mount
+          # and not about what agy does with a file it cannot read.
+          # sudo: the account directories are 0700 and owned by the container user.
+          in_a=no; if [[ -n "$src_a" ]] && sudo test -f "$src_a/$rel"; then in_a=yes; fi
+          in_b=no; if [[ -n "$src_b" ]] && sudo test -e "$src_b/$rel"; then in_b=yes; fi
           a_after="$(login_status agy-a)"
           b_after="$(login_status agy-b)"
-          # sudo: the account directories are 0700 and owned by the container user.
-          in_a=no; if sudo test -f "$state/account-a/$rel"; then in_a=yes; fi
-          in_b=no; if sudo test -e "$state/account-b/$rel"; then in_b=yes; fi
           bash scripts/claude-docker compose exec -T agy-a rm -f "$mount/$rel"
 
           printf '%s\n' "agy-a before: $a_before" "agy-a after:  $a_after" \
                         "agy-b before: $b_before" "agy-b after:  $b_after" \
+                        "host directory of agy-a: $src_a" "host directory of agy-b: $src_b" \
                         "token file on the host: account-a=$in_a account-b=$in_b"
           failed=0
+          if [[ "$src_a" != */"$state_dir"/account-a || "$src_b" != */"$state_dir"/account-b ]]; then
+            echo "::error::$mount is not bound to each account's own $state_dir/account-<letter> directory, so a login would not survive the container or would be shared"
+            failed=1
+          fi
           if [[ "$a_after" == "$a_before" ]]; then
             echo "::error::agy does not read $mount/$rel, so it keeps the login somewhere else and recreating the container would lose it"
             failed=1
