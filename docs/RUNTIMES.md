@@ -30,16 +30,20 @@ login in `auth.json` in its state directory, so each can use a different
 ChatGPT account:
 
 ```bash
-scripts/claude-docker exec codex-a codex login --device-auth
-scripts/claude-docker exec codex-a codex login status
+scripts/claude-docker exec codex-a codex -c cli_auth_credentials_store="file" login --device-auth
+scripts/claude-docker exec codex-a codex -c cli_auth_credentials_store="file" login status
 ```
 
 Device code login has to be enabled in the ChatGPT security settings first;
 see the Codex [authentication guide](https://developers.openai.com/codex/auth).
 Without it, sign in on a machine that has a browser and copy its `auth.json`
-into `~/.codex-state/account-<letter>/`. The `codex` wrapper starts the CLI
-with `cli_auth_credentials_store="file"`, which is also the CLI's default, so
-the login stays in that file and not in an operating system keyring.
+into `~/.codex-state/account-<letter>/`.
+
+The `-c cli_auth_credentials_store="file"` option is the registry's
+`extraRunArgs`, which the `codex` wrapper and the installer's login commands
+also pass. The host's `config.toml` is linked into every account, so without
+the option a host that selects another credential store would move the login
+out of the account's `auth.json`.
 
 For API-key based Codex sessions, set per-account keys such as
 `CODEX_API_KEY_A`; the generator injects `OPENAI_API_KEY` only for accounts
@@ -55,12 +59,18 @@ then regenerate compose files and recreate containers:
 
 ```bash
 scripts/generate-compose.sh
+scripts/claude-docker build
 scripts/claude-docker up --remove-orphans
 scripts/claude-docker agy
 ```
 
 PowerShell users can run `.\scripts\generate-compose.ps1` and
 `.\scripts\claude-docker.ps1 agy` instead.
+
+The `build` step matters on an existing installation. The installer writes
+`IMAGE_TAG` into `.env`, and `up` reuses a local image that already has that
+tag, so without a rebuild the containers keep an image made before `agy` was
+added to it.
 
 When `AGENT_RUNTIME=agy` is active, generated services are named `agy-a`,
 `agy-b`, and so on. Each account stores mutable state in
@@ -81,9 +91,10 @@ host file at every container start, so changes made to it inside the container
 are lost on restart; make them on the host. Without a host file, including in
 `isolated` mode, the entrypoint starts from the account's existing
 `settings.json`, or from an empty object. It then sets or removes
-`modelProvider` according to the account's API key, as described below. If the
-file it starts from is not a JSON object, it prints a warning and leaves the
-account's file unchanged.
+`modelProvider` according to the account's API key, as described below. A host
+file that is not a JSON object is reported and skipped, so the account's
+existing settings are used in its place; if those are not a JSON object either,
+the account's file is left unchanged.
 
 An installation that used the earlier Gemini CLI runtime keeps its
 `~/.gemini-state/` directory. No script manages that directory any more; it
@@ -150,7 +161,7 @@ manual check. What each layer proves:
 |------|------------|---------------------------|
 | `generate-compose` emits a valid agy compose file | `compose-validate (agy)` job | no |
 | `claude-docker up` brings `agy-a` and `agy-b` to a stable running state | `Antigravity up/down smoke` job | no |
-| each container reads its login from its own state directory, and the other account does not see it | login step of the smoke job | no |
+| each of two containers reads its login from its own state directory on the host, and neither sees the other's | login step of the smoke job | no |
 | `claude-docker agy` resolves to `exec agy-a agy` | `tests/test_agent_attach_argv.sh` | no |
 | the resolved binary runs inside the container | `agy --version` step of the smoke job | no |
 | the TUI discovers accounts under `~/.agy-state/account-*` | Go tests in `tui/internal/account` | no |
@@ -206,9 +217,9 @@ runtime with this checklist:
    prompts; add explicit handling when the new CLI uses a different contract.
    They verify authentication with `<binary>` followed by the registry's
    `authStatusArgs`, so set that field to the command that reports the login.
-   After an OAuth install they print `<binary>` followed by `loginArgs` once
-   per account; choose the form of the login that needs no browser inside the
-   container.
+   After an OAuth install they print the login command for the accounts:
+   `<binary>`, the registry's `extraRunArgs`, then `loginArgs`. Choose the form
+   of the login that needs no browser inside the container.
 
 5. **Add verification and documentation.** At minimum, add a Compose fixture,
    bash/PowerShell generator-equivalence coverage, attach-argv coverage, and Go
