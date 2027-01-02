@@ -11,15 +11,21 @@ selects that content; it does not require the tag to keep pointing to it.
 Inside the image, **Claude Code is installed via Anthropic's official native
 installer** (`https://claude.ai/install.sh`). The downloaded script is checked
 against `CLAUDE_INSTALLER_SHA256` before execution. It places `claude` at
-`/home/node/.local/bin/claude`. Optional build arguments `CLAUDE_CODE_VERSION`,
-`CODEX_CLI_VERSION`, and `GEMINI_CLI_VERSION` select individual CLI versions;
-empty values follow current releases. The installer checksum is a separate
-build argument from the Claude Code version.
+`/home/node/.local/bin/claude`. **Antigravity CLI is installed the same way**
+from `https://antigravity.google/cli/install.sh`, checked against
+`AGY_INSTALLER_SHA256`, and placed at `/home/node/.local/bin/agy`. Codex CLI is
+installed from npm.
+
+Optional build arguments `CLAUDE_CODE_VERSION` and `CODEX_CLI_VERSION` select
+those CLI versions; empty values follow current releases. `AGY_CLI_VERSION` only
+verifies: the Antigravity installer always installs the current release, and the
+build fails when a non-empty value differs from the installed `agy --version`.
+The installer checksums are separate build arguments from the CLI versions.
 
 The complete image is **not byte-for-byte reproducible**: APT packages
 (including GitHub CLI), unversioned npm tools (`ccstatusline` and
-`claude-limitline`), and CLI versions left unset can change between builds.
-Selecting a CLI version does not pin those other dependencies.
+`claude-limitline`), Antigravity CLI, and CLI versions left unset can change
+between builds. Selecting a CLI version does not pin those other dependencies.
 
 To bump the Node base:
 
@@ -138,13 +144,50 @@ exist, and ignores fenced historical examples. Its behavior tests deliberately
 introduce stale tags. The first actual Dependabot Docker update on `develop`
 provides the live check of the automatic synchronization and dispatch path.
 
-## Claude Installer Checksum
+## Development Tools
 
-The image build stops when `https://claude.ai/install.sh` no longer matches
-`CLAUDE_INSTALLER_SHA256`. That refusal is intended, but nobody sees it until
-someone builds. The `Claude installer checksum` workflow therefore compares the
-published script with the `Dockerfile` of `main` and of `develop` once a day,
-without running it, and can also be dispatched manually. The schedule becomes
+Besides the agent CLIs and general utilities, the image installs these APT
+packages for C and C++ work:
+
+| Group | Packages |
+|---|---|
+| Compilers and linker | `build-essential`, `clang`, `lld`, `libc++-dev`, `libc++abi-dev` |
+| Build systems | `cmake`, `ninja-build`, `autoconf`, `autoconf-archive`, `automake`, `libtool`, `pkg-config` |
+| Analysis and debugging | `clang-format`, `clang-tidy`, `cppcheck`, `gdb`, `lcov` |
+| Test frameworks and libraries | `libgtest-dev`, `libgmock-dev`, `libbenchmark-dev`, `libfmt-dev`, `libsqlite3-dev`, `libssl-dev` |
+| Scripting and archives | `python3-pip`, `python3-venv`, `shellcheck`, `unzip`, `zip` |
+
+The list comes from what the CI of the kcenon repositories installs with APT. A
+package qualifies when it is a compiler or a build or analysis tool, a test
+framework or library that at least five of those repositories use, or a vcpkg
+prerequisite or scripting tool.
+
+Left out on purpose:
+
+- second, version-pinned compilers (`gcc-13`, `clang-18`)
+- documentation generators (`doxygen`, `graphviz`)
+- libraries that fewer than five of those repositories use, such as ICU, zlib,
+  lz4, curl, nlohmann-json and libpq
+- language tools installed outside APT: Go, Rust, a JDK or Android SDK, Conan,
+  and vcpkg itself
+- large domain libraries such as VTK and ITK
+
+These packages are not pinned. They follow the Debian release of the base image.
+
+## Installer Checksums
+
+Two installer scripts are pinned in the `Dockerfile`:
+
+| CLI | Published script | Build argument |
+|---|---|---|
+| Claude Code | `https://claude.ai/install.sh` | `CLAUDE_INSTALLER_SHA256` |
+| Antigravity CLI | `https://antigravity.google/cli/install.sh` | `AGY_INSTALLER_SHA256` |
+
+The image build stops when a published script no longer matches its checksum.
+That refusal is intended, but nobody sees it until someone builds. The
+`installer-checksum.yml` workflow therefore compares both published scripts with
+the `Dockerfile` of `main` and of `develop` once a day, without running them, and
+can also be dispatched manually. The schedule becomes
 active when the workflow reaches the default branch. A failed run is the
 notification; it changes nothing in the repository.
 
@@ -153,23 +196,28 @@ notification; it changes nothing in the repository.
 
 | Status | Meaning | Action |
 |---|---|---|
-| 0 | The checksum matches. | None. |
-| 1 | The published script changed; image builds fail. | Update the checksum as described below. |
+| 0 | The checksums match. | None. |
+| 1 | A published script changed; image builds fail. | Update its checksum as described below. |
 | 2 | The check could not be made: the download failed or the `Dockerfile` could not be parsed. | Read the message and rerun. This says nothing about the checksum. |
 
-To update the checksum:
+To update a checksum:
 
 1. Download the script without running it, and record its checksum:
    ```bash
    curl -fsSL https://claude.ai/install.sh -o claude-install.sh
    sha256sum claude-install.sh   # macOS: shasum -a 256 claude-install.sh
+
+   curl -fsSL https://antigravity.google/cli/install.sh -o agy-install.sh
+   sha256sum agy-install.sh      # macOS: shasum -a 256 agy-install.sh
    ```
 2. Review the content of that file. The checksum only proves that a build runs
    the script that was reviewed, so copying the new value without reading the
    script removes the protection. Check where it downloads from, how it
-   verifies the binary, and what it writes outside the home directory.
-3. Set `ARG CLAUDE_INSTALLER_SHA256` in `Dockerfile` to the checksum of the
-   reviewed file.
+   verifies the binary, and what it writes outside the home directory. For the
+   Antigravity script, also check whether it can now select a version: if so,
+   `AGY_CLI_VERSION` can do more than verify.
+3. Set `ARG CLAUDE_INSTALLER_SHA256` or `ARG AGY_INSTALLER_SHA256` in
+   `Dockerfile` to the checksum of the reviewed file.
 4. Bump `VERSION`, regenerate the compose files and update the README status
    line, as in step 4 of [Bumping the Base Image](#bumping-the-base-image). The
    `Dockerfile` is an image input, so without a new tag existing installations

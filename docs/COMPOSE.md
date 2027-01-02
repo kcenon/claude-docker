@@ -12,7 +12,7 @@ volumes. The selected runtime determines the account and host-config paths:
 |---------|-----------------------|-----------------|-----------------------------|
 | Claude | `~/.claude-state/account-a/` | `/home/node/.claude/` | `~/.claude/` -> `/home/node/.claude-host/` |
 | Codex | `~/.codex-state/account-a/` | `/home/node/.codex/` | `~/.codex/` -> `/home/node/.codex-host/` |
-| Gemini | `~/.gemini-state/account-a/` | `/home/node/.gemini/` | `~/.gemini/` -> `/home/node/.gemini-host/` |
+| Antigravity | `~/.agy-state/account-a/` | `/home/node/.gemini/` | `~/.gemini/` -> `/home/node/.gemini-host/` |
 
 Mutable credentials, sessions, logs, and runtime history stay in the account
 state mount. When the bootstrap modules **copy or link** host configuration into
@@ -23,9 +23,10 @@ That exclusion is about what gets copied. It is not a statement about what the
 container can reach, and the two are different:
 
 > **The host config mount is the whole directory.** `docker-compose.yml` binds
-> `${HOME}/.claude` (and the codex/gemini equivalents) entire, not the six
+> `${HOME}/.claude` (and the codex/agy equivalents) entire, not the six
 > entries the entrypoint consumes. Inside it are the runtime's OAuth credential
-> file — `.credentials.json`, `auth.json`, `oauth_creds.json` by runtime — and
+> file — `.credentials.json`, `auth.json`,
+> `antigravity-cli/antigravity-oauth-token` by runtime — and
 > `projects/`, the session transcripts. The container runs as the host user, so
 > the file's `0600` does not withhold it: **every account container can read
 > the host's credentials and transcripts, and therefore each other's.** The

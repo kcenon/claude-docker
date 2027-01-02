@@ -1,7 +1,7 @@
 # Agent Runtimes
 
 Claude Code is the default runtime. This page covers the opt-in OpenAI Codex
-CLI and Google Gemini CLI runtimes, and what adding another runtime takes. The
+CLI and Google Antigravity CLI runtimes, and what adding another runtime takes. The
 runtime is selected with `AGENT_RUNTIME` in `.env`.
 
 ## Running OpenAI Codex CLI
@@ -34,63 +34,106 @@ account state bind mount.
 The TUI can list and attach to Codex services. Claude-specific usage
 aggregation and `scripts/claude-docker usage` remain Claude-only.
 
-## Running Google Gemini CLI
+## Running Google Antigravity CLI
 
-Gemini support is opt-in. Set `AGENT_RUNTIME=gemini` in `.env`, then
-regenerate compose files and recreate containers:
+Antigravity CLI (`agy`) support is opt-in. Set `AGENT_RUNTIME=agy` in `.env`,
+then regenerate compose files and recreate containers:
 
 ```bash
 scripts/generate-compose.sh
 scripts/claude-docker up --remove-orphans
-scripts/claude-docker gemini
+scripts/claude-docker agy
 ```
 
 PowerShell users can run `.\scripts\generate-compose.ps1` and
-`.\scripts\claude-docker.ps1 gemini` instead.
+`.\scripts\claude-docker.ps1 agy` instead.
 
-When `AGENT_RUNTIME=gemini` is active, generated services are named
-`gemini-a`, `gemini-b`, and so on. Each account stores mutable Gemini state
-in `~/.gemini-state/account-*/`, while host-managed Gemini config is mounted
-read-only from `~/.gemini/` and linked into the container's Gemini config
-directory. `settings.json`, `GEMINI.md`, `commands/`, and `extensions/` are
-linked; OAuth credentials, sessions, and logs stay in the writable account
-state directory.
+When `AGENT_RUNTIME=agy` is active, generated services are named `agy-a`,
+`agy-b`, and so on. Each account stores mutable state in
+`~/.agy-state/account-*/`, mounted at `/home/node/.gemini`. Antigravity CLI
+keeps its settings and state under `~/.gemini/`, and its documentation names no
+variable that moves that directory.
 
-Gemini CLI stores its user-level configuration and cached authentication under
-`~/.gemini/`, with `GEMINI_CLI_HOME` selecting the parent directory. The host
-OAuth cache is intentionally not linked into a container: `oauth_creds.json`,
-`google_accounts.json`, sessions, and logs remain in that account's writable
-`~/.gemini-state/account-*/` mount. To use **Sign in with Google**, start
-Gemini inside each account container and complete the interactive flow there;
-the resulting state persists for that account. See the official
-[Gemini CLI authentication guide](https://geminicli.com/docs/get-started/authentication/).
+### Host configuration
 
-For headless environments or when the browser flow cannot return to the
-container, use per-account API keys such as `GEMINI_API_KEY_A`. The generator
-injects `GEMINI_API_KEY` only for accounts that have a non-empty key.
+Except in `isolated` mode, which has no host configuration mount, the host's
+`~/.gemini/` is mounted read-only at `/home/node/.gemini-host`.
+`GEMINI.md`, `AGENTS.md`, and `antigravity-cli/keybindings.json` are linked from
+it into the account's directory. Credentials, conversations, logs, and caches
+are not linked; they stay in the writable account state directory.
 
-The TUI can list and attach to Gemini services; usage columns show `--`.
+`antigravity-cli/settings.json` is not linked. The entrypoint builds it from the
+host file at every container start, so make lasting changes on the host. It sets
+or removes `modelProvider` according to the account's API key, as described
+below.
+
+### Authentication
+
+**API key.** Set per-account keys such as `AGY_API_KEY_A` in `.env` and
+regenerate the compose files. The generator injects `GEMINI_API_KEY` only for
+accounts that have a non-empty key. The CLI ignores that variable unless
+`modelProvider` is `gemini`, and does not start when `modelProvider` is `gemini`
+without a key, so the entrypoint keeps the two in step:
+
+| Account key | `modelProvider` in the container's `settings.json` |
+|-------------|----------------------------------------------------|
+| `AGY_API_KEY_<LETTER>` set | Set to `gemini` |
+| No key | `gemini` is removed, so the account login applies |
+
+**Account login.** Log in once inside each account container. `--no-browser`
+prints a URL and waits for the code to be pasted back:
+
+```bash
+scripts/claude-docker exec agy-a agy login --no-browser
+scripts/claude-docker exec agy-a agy login --status
+```
+
+`agy login --status` exits 0 when logged in and 1 otherwise. On macOS,
+Antigravity CLI 1.6.7 was observed to store the login in
+`~/.gemini/antigravity-cli/antigravity-oauth-token`. The registry expects the
+same path in a container, which would keep the login in the account state
+directory, but this has not been confirmed in a Linux container. If
+`--status` reports no login after the container is recreated, use an API key.
+
+See the official [installation and authentication
+guide](https://antigravity.google/docs/cli/install) and the [CLI
+reference](https://antigravity.google/docs/cli/reference).
+
+### Version and updates
+
+The official installer always installs the current release and has no option to
+select another. `AGY_CLI_VERSION` therefore does not choose a version, it only
+checks one: when it is set, the image build fails unless the installed
+`agy --version` is equal to it.
+
+The image sets `AGY_CLI_DISABLE_AUTO_UPDATE=true`. By default the CLI updates
+itself in the background, which would let containers drift from the image they
+started from. Run `scripts/claude-docker update` to rebuild with the current
+release.
+
+The TUI can list and attach to Antigravity services; usage columns show `--`.
 Claude-specific usage aggregation and `scripts/claude-docker usage` remain
 Claude-only.
 
-### Gemini verification coverage
+### Antigravity verification coverage
 
-The Gemini runtime is exercised by CI rather than resting on a one-time manual
-check. What each layer proves:
+The Antigravity runtime is exercised by CI rather than resting on a one-time
+manual check. What each layer proves:
 
 | Step | Covered by | Needs a key or a terminal |
 |------|------------|---------------------------|
-| `generate-compose` emits a valid gemini compose file | `compose-validate (gemini)` job | no |
-| `claude-docker up` brings `gemini-a` to a stable running state | `Gemini up/down smoke` job | no |
-| `claude-docker gemini` resolves to `exec gemini-a gemini` | `tests/test_agent_attach_argv.sh` | no |
-| the resolved binary runs inside the container | `gemini --version` step of the smoke job | no |
-| the TUI discovers accounts under `~/.gemini-state/account-*` | `TestDiscoverStateDirs_GeminiRuntime` | no |
+| `generate-compose` emits a valid agy compose file | `compose-validate (agy)` job | no |
+| `claude-docker up` brings `agy-a` to a stable running state | `Antigravity up/down smoke` job | no |
+| `claude-docker agy` resolves to `exec agy-a agy` | `tests/test_agent_attach_argv.sh` | no |
+| the resolved binary runs inside the container | `agy --version` step of the smoke job | no |
+| the TUI discovers accounts under `~/.agy-state/account-*` | Go tests in `tui/internal/account` | no |
 | the TUI dashboard renders those accounts on screen | Go tests in `tui/internal/ui/dashboard` | no |
-| an authenticated `gemini -p` round-trip inside the container | key-gated CI check | yes, a `GEMINI_API_KEY` repository secret |
+| an authenticated `agy -p` round-trip inside the container | key-gated CI check | yes, a `GEMINI_API_KEY` repository secret |
 
 The key-gated check is inert until the repository owner configures a
 `GEMINI_API_KEY` secret; without it the job emits a notice and passes, so a
-green run is not by itself evidence that authenticated access works.
+green run is not by itself evidence that authenticated access works. No CI step
+covers the account login.
 
 ## Adding a runtime
 
@@ -108,9 +151,9 @@ runtime with this checklist:
    |-------------|----------|
    | `binary`, `displayName`, `servicePrefix` | CLI dispatch, labels, and Compose service names |
    | `stateDir`, `containerHome`, `hostConfigMount`, `containerConfigMount` | Per-account state and host-config mounts |
-   | `configDirEnv`, `configDirEnvValue`, `configSourceEnv` | Runtime-specific configuration discovery |
+   | `configDirEnv`, `configDirEnvValue`, `configSourceEnv` | Runtime-specific configuration discovery. Leave `configDirEnv` and `configDirEnvValue` empty for a CLI that has no such variable; the generators then emit no line for it |
    | `apiKeyVarPrefix`, `sdkApiKeyVar` | Per-account API-key mapping |
-   | `buildArg` | Build argument emitted by the Compose generators; the Dockerfile must also declare and use it |
+   | `buildArg` | Build argument emitted by the Compose generators; the Dockerfile must also declare and use it, either to select the version or, when the installer cannot select one, only to verify it |
    | `bootstrapModule` | Module sourced by `entrypoint.sh` |
    | `skipPermissionsFlag`, `extraRunArgs`, `supportsUsage`, `mountsAgentsSkills` | CLI and TUI capabilities |
    | `credentialFiles`, `oauthCredentialFile` | Permission hardening and authentication detection |
@@ -120,7 +163,9 @@ runtime with this checklist:
 
 2. **Install the runtime in `Dockerfile`.** Add the package or native installer
    that provides the registry's `binary`. If the runtime supports a version
-   pin, declare and consume the same argument named by `buildArg`.
+   pin, declare and consume the same argument named by `buildArg`. If its
+   installer always installs the current release, compare the argument with the
+   installed version and fail the build on a mismatch, as `AGY_CLI_VERSION` does.
 
 3. **Add a bootstrap module.** Create `scripts/lib/bootstrap-<runtime>.sh`
    matching `bootstrapModule`. It must expose `runtime_bootstrap`; shared
