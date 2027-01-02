@@ -87,14 +87,13 @@ RT_API_KEY_PREFIX="$(runtime_field "$AGENT_RUNTIME" apiKeyVarPrefix)"
 RT_SDK_API_KEY_VAR="$(runtime_field "$AGENT_RUNTIME" sdkApiKeyVar)"
 RT_CONFIG_DIR_ENV="$(runtime_field "$AGENT_RUNTIME" configDirEnv)"
 # Value the configDirEnv variable carries — decoupled from containerConfigMount
-# (issue #280). Equal to containerConfigMount for runtimes whose config-dir env
-# var IS the config directory (claude, codex); the parent path for runtimes
-# (gemini) whose CLI appends its own subdirectory.
+# (issue #280). Both fields are empty for a runtime (agy) whose CLI has no such
+# variable and resolves its config directory from HOME; no line is emitted then.
 RT_CONFIG_DIR_ENV_VALUE="$(runtime_field "$AGENT_RUNTIME" configDirEnvValue)"
 RT_CONFIG_SOURCE_ENV="$(runtime_field "$AGENT_RUNTIME" configSourceEnv)"
 # Whether this runtime needs the separate agents/skills compose volume.
 # Only codex binds it; claude obtains skills via its host config mount and
-# gemini via its own config mount, so neither needs the extra volume.
+# agy does not read that tree, so neither needs the extra volume.
 RT_MOUNTS_AGENTS_SKILLS="$(runtime_field "$AGENT_RUNTIME" mountsAgentsSkills)"
 # Host-side config directory basename (e.g. .claude, .codex) — the host
 # mount whose container target is <hostConfigMount>. Derived from the
@@ -287,7 +286,11 @@ emit_account_environment() {
     # uniform across runtimes.
     echo "      - AGENT_RUNTIME=${AGENT_RUNTIME}"
     echo "      - ISOLATION_MODE=${mode}"
-    echo "      - ${RT_CONFIG_DIR_ENV}=${RT_CONFIG_DIR_ENV_VALUE}"
+    # An empty configDirEnv means the runtime has no such variable. Emitting the
+    # line anyway would produce "- =", which Compose rejects.
+    if [[ -n "$RT_CONFIG_DIR_ENV" ]]; then
+        echo "      - ${RT_CONFIG_DIR_ENV}=${RT_CONFIG_DIR_ENV_VALUE}"
+    fi
     echo "      - ${RT_CONFIG_SOURCE_ENV}=\${${RT_CONFIG_SOURCE_ENV}:-}"
     # CLAUDE_NORMALIZE_CRLF is a claude-only env var (read directly by
     # the entrypoint, no codex equivalent). The registry has no field
@@ -363,7 +366,7 @@ emit_account_environment() {
 #   /home/node/.config   bootstrap-claude.sh creates the ccstatusline XDG link
 #   /home/node/.cache    generic tool caches
 #   /home/node/.npm      npm cache
-#   /home/node/.agents   bootstrap-codex/gemini create skills/ under it
+#   /home/node/.agents   bootstrap-codex.sh creates skills/ under it
 #
 # /home/node/.local is deliberately absent: the agent CLI is installed there
 # (Dockerfile) and is on PATH, so covering it with a tmpfs would hide the

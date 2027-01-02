@@ -1,9 +1,9 @@
 # Claude Docker
 
-Status: active · Version [`2027.01.02.1`](VERSION) · Base image `node:26.15.1-slim` (Debian trixie)
+Status: active · Version [`2027.01.02.2`](VERSION) · Base image `node:26.15.1-slim` (Debian trixie)
 
 Run multiple isolated accounts for Claude Code, OpenAI Codex CLI, or Google
-Gemini CLI on a single host while sharing source code and one Docker image.
+Antigravity CLI on a single host while sharing source code and one Docker image.
 
 All accounts run from one image. In the default shared mode they also
 bind-mount one project checkout, so adding an account adds a state directory
@@ -11,9 +11,10 @@ and a `node_modules` volume rather than another image or source copy.
 
 ## Features
 
-- **Multi-runtime support** -- Select Claude Code, Codex CLI, or Gemini CLI for the generated stack
+- **Multi-runtime support** -- Select Claude Code, Codex CLI, or Antigravity CLI (`agy`) for the generated stack
 - **Multi-account isolation** -- Each container has its own credentials, settings, and history
 - **Shared source code** -- Bind mount (Tier A) or git worktree (Tier B) for concurrent editing
+- **C/C++ development tools in the image** -- GCC, Clang, CMake, Ninja, GoogleTest and others ([list](docs/MAINTENANCE.md#development-tools))
 - **Cross-platform** -- Linux, macOS, Windows (WSL2 or native PowerShell)
 - **Flexible authentication** -- Runtime-specific OAuth or API keys, plus shared or per-container GitHub identities
 - **Scalable to N instances** -- Use `scale` or `NUM_ACCOUNTS`; generators support up to 702 Excel-style suffixes
@@ -146,7 +147,7 @@ scripts/claude-docker help       # Show all available commands
 | | `logs` | Follow container logs |
 | **Interactive** | `claude [service]` | Start Claude Code (default: claude-a) |
 | | `codex [service]` | Start OpenAI Codex CLI (default: codex-a) |
-| | `gemini [service]` | Start Google Gemini CLI (default: gemini-a) |
+| | `agy [service]` | Start Google Antigravity CLI (default: agy-a) |
 | | `exec <service> [command...]` | Open a shell or run a command in a container |
 | | `gh-auth [target]` | Import shared or per-account host `gh` credentials |
 | **Usage Tracking** | `usage [type] [flags]` | Token usage report |
@@ -164,17 +165,18 @@ cleanup.
 
 ### Runtimes
 
-Claude Code is the default runtime. For Codex CLI or Gemini CLI, set
-`AGENT_RUNTIME=codex` or `AGENT_RUNTIME=gemini` in `.env`, regenerate the
+Claude Code is the default runtime. For Codex CLI or Antigravity CLI, set
+`AGENT_RUNTIME=codex` or `AGENT_RUNTIME=agy` in `.env`, regenerate the
 compose files and recreate the containers; services are then named `codex-a`,
-`gemini-a` and so on. [Runtimes](docs/RUNTIMES.md) covers state paths,
-authentication, Gemini's verification coverage, and adding a runtime.
+`agy-a` and so on. [Runtimes](docs/RUNTIMES.md) covers state paths,
+authentication, Antigravity CLI's verification coverage, and adding a runtime.
 
 ### Authentication
 
 Each container keeps its own credentials in its state directory, so you
-authenticate once per account:
-`scripts/claude-docker exec claude-a claude auth login`. The GitHub CLI is
+authenticate once per account, and every account can be a different
+subscription: `scripts/claude-docker exec claude-a claude auth login`. Codex
+and Antigravity have their own login commands. The GitHub CLI is
 available in every container, with one shared token by default or one
 identity per container under `GH_AUTH_MODE=per-account`; see
 [Authentication](docs/AUTHENTICATION.md).
@@ -258,7 +260,7 @@ On Windows (PowerShell):
 ## State and Memory Persistence
 
 Credentials, sessions, logs and history persist per account in
-`~/.claude-state/account-<x>/` (`~/.codex-state/`, `~/.gemini-state/` for the
+`~/.claude-state/account-<x>/` (`~/.codex-state/`, `~/.agy-state/` for the
 other runtimes). **The read-only host config mount is the whole directory**:
 in `shared` and `worktree` mode every account container can read the host's
 runtime credential file and session transcripts, and so each other's. Only
@@ -278,14 +280,14 @@ covers the overrides, the heap arithmetic, and memory per instance count.
 | Topic | Page |
 |-------|------|
 | Command details: sessions, git, token reports, dashboard, rebuild, cleanup | [docs/USAGE.md](docs/USAGE.md) |
-| Codex and Gemini runtimes, adding a runtime | [docs/RUNTIMES.md](docs/RUNTIMES.md) |
+| Codex and Antigravity runtimes, adding a runtime | [docs/RUNTIMES.md](docs/RUNTIMES.md) |
 | OAuth or API key, GitHub CLI identities | [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) |
 | Shared configuration and container-side settings transformation | [docs/HOST_CONFIG.md](docs/HOST_CONFIG.md) |
 | Isolation modes, trust boundaries, setup, scaling and migration | [docs/ISOLATION.md](docs/ISOLATION.md) |
 | State and mounts, generated compose files, `NUM_ACCOUNTS`, timezone | [docs/COMPOSE.md](docs/COMPOSE.md) |
 | Resource requirements and Node heap headroom | [docs/RESOURCES.md](docs/RESOURCES.md) |
 | Troubleshooting | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
-| Bumping the Base Image, the installer checksum, reproducibility | [docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
+| Bumping the Base Image, installer checksums, development tools, reproducibility | [docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
 | Measured performance | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
 | Repository layout | [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) |
 | What this README may claim | [docs/README_POLICY.md](docs/README_POLICY.md) |

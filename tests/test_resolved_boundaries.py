@@ -36,7 +36,7 @@ def main():
                 "PROJECT_DIR_A": str(root / "worktree-a"), "PROJECT_DIR_B": str(root / "worktree-b"),
                 "ISOLATED_WORKSPACE_A": str(root / "clone-a"), "ISOLATED_WORKSPACE_B": str(root / "clone-b"),
                 "GH_TOKEN": "placeholder-global-never-in-isolated", "GH_AUTH_MODE": "shared"}
-        for runtime in ("claude", "codex", "gemini"):
+        for runtime in ("claude", "codex", "agy"):
             config = dict(base, AGENT_RUNTIME=runtime, ISOLATION_MODE="shared")
             (root / ".env").write_text("\n".join(k + "=" + v for k, v in config.items()) + "\n")
             policy.run(["bash", str(root / "scripts/generate-compose.sh")], env, root)
@@ -61,7 +61,7 @@ def main():
     assert executed == 18
     print("real resolved models: executed=" + str(executed))
     prepared = 0
-    for runtime in ("claude", "codex", "gemini"):
+    for runtime in ("claude", "codex", "agy"):
         for mode, count in (("shared", 1), ("worktree", 2), ("isolated", 4)):
             fixture = ContainerFixture(mode=mode, count=count, runtime=runtime)
             try:

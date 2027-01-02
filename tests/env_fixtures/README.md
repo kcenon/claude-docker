@@ -7,7 +7,7 @@ copied to the repo root as `.env`, then `scripts/generate-compose.sh` and
 directory belongs to that matrix; parser-only fixtures are listed separately.
 
 `tests/test_compose_generator_equivalence.sh` is a second consumer: it stages
-`minimal`, `codex`, `gemini`, `github-per-account`, and `n5` into throwaway
+`minimal`, `codex`, `agy`, `github-per-account`, and `n5` into throwaway
 sandboxes and asserts the bash and PowerShell generators produce the same
 files. It adds one input the table below cannot express — `NUM_ACCOUNTS` and
 `IMAGE_TAG` supplied through the environment instead of a `.env` file, which
@@ -21,7 +21,7 @@ is the path #315 fixed.
 | `n30.env` | `NUM_ACCOUNTS=30` Excel-style letter enumeration (#178) |
 | `with-special-chars.env` | Values containing `#`, `=`, quotes, whitespace — exercises the #170 parser |
 | `codex.env` | `AGENT_RUNTIME=codex` runtime selection (codex-a/codex-b services) |
-| `gemini.env` | `AGENT_RUNTIME=gemini` runtime selection (gemini-a/gemini-b services, #272) |
+| `agy.env` | `AGENT_RUNTIME=agy` runtime selection (agy-a/agy-b services) |
 | `github-per-account.env` | Two isolated GitHub logins/tokens and account A Git identity overrides |
 
 Parser tests use these additional fixtures without generating Compose files:

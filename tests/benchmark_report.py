@@ -128,7 +128,7 @@ def validate(report, full=False):
     require(not full or report["scope"] == "full matrix", "A smoke report cannot satisfy the full matrix.")
     expected = [("isolated", 1)] if report["scope"] == "smoke" else [(m, n) for m in MODES for n in COUNTS]
     require(report.get("planned_cells") == [list(item) for item in expected], "The planned matrix is inconsistent.")
-    require(report.get("runtime") in ("claude", "codex", "gemini"), "Unknown runtime.")
+    require(report.get("runtime") in ("claude", "codex", "agy"), "Unknown runtime.")
     require(report.get("workload") == "npm-local-build-test-v1", "Unknown workload.")
     require(type(report.get("source_dirty")) is bool, "Source dirty status is required.")
     for key, pattern in (("source_commit", r"[0-9a-f]{40}"),

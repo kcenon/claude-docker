@@ -334,6 +334,8 @@ Compose 2.38.2 and cgroup v2. Each account's effective limits were 4 GiB memory,
 2 CPU and 1024 PIDs, with the expected private tmpfs sizes and outer security
 policy. Installed runtime versions were Claude Code 2.1.266, Codex CLI 0.153.4
 and Gemini CLI 0.59.0. These observations are scoped to that runner and image.
+Antigravity CLI has since replaced the Gemini CLI runtime and has not been
+measured; the Gemini CLI rows are not evidence for it.
 
 ## Budget decision test follow-up
 

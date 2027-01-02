@@ -3,9 +3,9 @@
 # to `docker compose exec` is resolved entirely from the runtime registry.
 #
 # This is the keyless, daemon-free half of Epic #267 AC3 #2 ("`claude-docker
-# gemini` attaches"), tracked by #289. The live half -- that the resolved
+# agy` attaches"), tracked by #289. The live half -- that the resolved
 # service/binary actually execute inside a running container -- is covered by
-# the `Gemini up/down smoke` CI job; what cannot be observed there is *which*
+# the `Antigravity up/down smoke` CI job; what cannot be observed there is *which*
 # service and argv the wrapper picked, because an interactive attach needs a
 # TTY and a real credential. This test observes exactly that, with no Docker
 # daemon and no API key.
@@ -104,35 +104,29 @@ if [[ ! -x "$CLI" ]] && [[ ! -r "$CLI" ]]; then
     exit 1
 fi
 
-echo "== Gemini attach resolution (AC3 #2, keyless) =="
+echo "== Antigravity attach resolution (AC3 #2, keyless) =="
 
 # Default service is the registry servicePrefix + '-a'; the binary is the
 # registry `binary`. Neither is hardcoded in cmd_agent.
-assert_attach "gemini -> exec gemini-a gemini" \
-    "$(printf 'gemini-a\ngemini')" \
-    gemini gemini
+assert_attach "agy -> exec agy-a agy" \
+    "$(printf 'agy-a\nagy')" \
+    agy agy
 
-# --yolo is gemini's registry skipPermissionsFlag; it must survive to argv
-# rather than being swallowed as a service name.
-assert_attach "gemini --yolo -> appends registry skip flag" \
-    "$(printf 'gemini-a\ngemini\n--yolo')" \
-    gemini gemini --yolo
-
-# The universal alias must be translated into the runtime's own flag, not
-# passed through verbatim (gemini CLI has no --dangerously-skip-permissions).
-assert_attach "gemini --dangerously-skip-permissions -> translated to --yolo" \
-    "$(printf 'gemini-a\ngemini\n--yolo')" \
-    gemini gemini --dangerously-skip-permissions
+# The flag must survive to argv, once, rather than being swallowed as a
+# service name.
+assert_attach "agy --dangerously-skip-permissions -> appends registry skip flag" \
+    "$(printf 'agy-a\nagy\n--dangerously-skip-permissions')" \
+    agy agy --dangerously-skip-permissions
 
 # An explicit service overrides the default while keeping the same binary.
-assert_attach "gemini gemini-b -> exec gemini-b gemini" \
-    "$(printf 'gemini-b\ngemini')" \
-    gemini gemini gemini-b
+assert_attach "agy agy-b -> exec agy-b agy" \
+    "$(printf 'agy-b\nagy')" \
+    agy agy agy-b
 
-# Service and flag together, in either order relative to each other.
-assert_attach "gemini gemini-b --yolo -> both honored" \
-    "$(printf 'gemini-b\ngemini\n--yolo')" \
-    gemini gemini gemini-b --yolo
+# Service and flag together.
+assert_attach "agy agy-b --dangerously-skip-permissions -> both honored" \
+    "$(printf 'agy-b\nagy\n--dangerously-skip-permissions')" \
+    agy agy agy-b --dangerously-skip-permissions
 
 echo "== Regression baseline: claude and codex are unchanged =="
 
@@ -157,6 +151,12 @@ assert_attach "codex -> binary plus registry extraRunArgs" \
 assert_attach "codex --dangerously-bypass-approvals-and-sandbox -> extras then flag" \
     "$(printf 'codex-a\ncodex\n-c\ncli_auth_credentials_store="file"\n--dangerously-bypass-approvals-and-sandbox')" \
     codex codex --dangerously-bypass-approvals-and-sandbox
+
+# The universal alias must be translated into the runtime's own flag, not
+# passed through verbatim. codex is the runtime whose flag differs from it.
+assert_attach "codex --dangerously-skip-permissions -> translated to codex's flag" \
+    "$(printf 'codex-a\ncodex\n-c\ncli_auth_credentials_store="file"\n--dangerously-bypass-approvals-and-sandbox')" \
+    codex codex --dangerously-skip-permissions
 
 echo
 echo "== Summary: PASS=$PASS FAIL=$FAIL =="

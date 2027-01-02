@@ -300,7 +300,7 @@ remove_state_directories() {
     log_step "Removing state directories"
 
     # Offer every registered runtime's state directory, not just Claude's,
-    # so a codex/gemini install does not leave its state orphaned. State-dir
+    # so a codex/agy install does not leave its state orphaned. State-dir
     # names are resolved from the runtime registry (see #267, #273).
     #
     # runtime_list output is collected into an array first: prompt_confirm

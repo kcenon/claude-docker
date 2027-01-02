@@ -27,7 +27,7 @@ fi
 # Canonical .env key list (must be written by all platform installers):
 #   HOME, PROJECT_DIR, CONTAINER_PROJECT_DIR, CLAUDE_CONFIG_SOURCE (optional),
 #   <runtime buildArg> (optional; CLAUDE_CODE_VERSION, CODEX_CLI_VERSION or
-#     GEMINI_CLI_VERSION, whichever the selected runtime names),
+#     AGY_CLI_VERSION, whichever the selected runtime names),
 #   CLAUDE_API_KEY_A/B (Path B only),
 #   PROJECT_DIR_A/B + CONTAINER_PROJECT_DIR_A/B (Tier B only),
 #   GIT_USER_NAME, GIT_USER_EMAIL (optional),
@@ -61,7 +61,7 @@ SOURCE_DIR=""
 RUNTIME_VERSION=""
 RUNTIME_BUILD_ARG=""
 RUNTIME_DISPLAY_NAME=""
-# Selected agent runtime (claude, codex, gemini, ...). Defaults to claude so a
+# Selected agent runtime (claude, codex, agy, ...). Defaults to claude so a
 # non-interactive or default install behaves exactly as before (see #273).
 RUNTIME="claude"
 GH_AUTH_MODE="shared"
@@ -580,13 +580,14 @@ collect_configuration() {
         RUNTIME="${runtimes[0]}"
     fi
     log_info "Agent runtime: $RUNTIME"
+    RUNTIME_DISPLAY_NAME=$(runtime_field "$RUNTIME" displayName)
 
     # Auth Path
     local auth_choice
     auth_choice=$(prompt_select \
         "Which authentication method will you use?" \
-        "OAuth — Claude.ai Pro/Max/Team subscription (browser login inside container)" \
-        "API key — Anthropic Console account (paste key)")
+        "OAuth — $RUNTIME_DISPLAY_NAME subscription or account login (browser login inside container)" \
+        "API key — $RUNTIME_DISPLAY_NAME API key (paste key)")
     [[ "$auth_choice" == OAuth* ]] && AUTH_PATH="A" || AUTH_PATH="B"
     log_info "Authentication method: $([[ "$AUTH_PATH" == "A" ]] && echo OAuth || echo 'API key')"
 
@@ -628,13 +629,17 @@ collect_configuration() {
     log_info "Project directory: $SOURCE_DIR"
 
     # Runtime CLI version. The prompt is unconditional, so it also runs for a
-    # codex or gemini install -- and the value used to be written as
+    # codex or agy install -- and the value used to be written as
     # CLAUDE_CODE_VERSION regardless (#356, row 4). That dropped the chosen
     # runtime's own pin and fed the number to the Claude installer inside the
     # image instead. The variable name comes from the registry now, the same
     # way generate-compose.sh resolves it.
     RUNTIME_BUILD_ARG=$(runtime_field "$RUNTIME" buildArg)
-    RUNTIME_DISPLAY_NAME=$(runtime_field "$RUNTIME" displayName)
+    if [[ "$RUNTIME" == "agy" ]]; then
+        # Its installer has no version selector, so the Dockerfile can only
+        # compare the answer with what was installed.
+        log_info "$RUNTIME_DISPLAY_NAME always installs the latest release; a specific version is only checked, and the build fails if it differs."
+    fi
     RUNTIME_VERSION=$(prompt_input "$RUNTIME_DISPLAY_NAME version (enter specific version or 'latest')" "latest")
     if [[ "$RUNTIME_VERSION" == "latest" ]]; then
         RUNTIME_VERSION=""
@@ -682,7 +687,7 @@ collect_configuration() {
     fi
 
     # API keys (Path B). The .env variable prefix is resolved from the runtime
-    # registry (CLAUDE_API_KEY_ / CODEX_API_KEY_ / GEMINI_API_KEY_ / ...).
+    # registry (CLAUDE_API_KEY_ / CODEX_API_KEY_ / AGY_API_KEY_ / ...).
     API_KEYS=()
     if [[ "$AUTH_PATH" == "B" ]]; then
         local api_key_prefix
@@ -935,11 +940,15 @@ create_state_dirs() {
     done
 
     # Harden any existing credential files (Path A OAuth stores them under the
-    # account state dir; the filename is the registry's credentialFiles field).
+    # account state dir; the registry's credentialFiles field is relative to
+    # it). -path rather than -name: the field may contain a directory
+    # (antigravity-cli/...), which -name can never match. For a bare filename
+    # the two select the same files. -type f because 600 on a directory that
+    # happens to match would make it unusable.
     local cred_file
     cred_file=$(runtime_field "$RUNTIME" "credentialFiles")
     local cred_files
-    cred_files=$(find "$HOME/$state_dir" -name "*${cred_file}" -o -name "$cred_file" 2>/dev/null || true)
+    cred_files=$(find "$HOME/$state_dir" -type f -path "*${cred_file}" 2>/dev/null || true)
     if [[ -n "$cred_files" ]]; then
         while IFS= read -r cfile; do
             chmod 600 "$cfile"
@@ -1043,7 +1052,8 @@ run_authentication() {
     # ensuring persistence across restarts.
     log_info "Path A: OAuth will be configured inside containers after startup"
     log_info "Each container stores credentials in its bind-mounted state directory"
-    log_info "You will authenticate when running 'claude' for the first time in each container"
+    log_info "Logins are separate per container, so each one can use a different account"
+    log_info "The login command for each account is shown in the final summary"
     log_success "Authentication will be handled after container startup"
 }
 
@@ -1195,7 +1205,7 @@ install_dependencies() {
     build_compose_cmd
 
     # Service names use the runtime's registry servicePrefix (claude-a,
-    # codex-a, gemini-a, ...) so npm install targets the right containers.
+    # codex-a, agy-a, ...) so npm install targets the right containers.
     local service_prefix
     service_prefix=$(runtime_field "$RUNTIME" "servicePrefix")
     local services=()
@@ -1226,7 +1236,7 @@ run_verification() {
     build_compose_cmd
 
     # The primary service name and the runtime binary are resolved from the
-    # registry (claude-a/claude, codex-a/codex, gemini-a/gemini — see #273).
+    # registry (claude-a/claude, codex-a/codex, agy-a/agy — see #273).
     local service_prefix runtime_binary primary_svc
     service_prefix=$(runtime_field "$RUNTIME" "servicePrefix")
     runtime_binary=$(runtime_field "$RUNTIME" "binary")
@@ -1248,8 +1258,13 @@ run_verification() {
         log_warn "Could not verify $runtime_binary (container may still be starting)"
     fi
 
-    # Check auth status
-    if "${COMPOSE_CMD[@]}" exec -T "$primary_svc" "$runtime_binary" auth status 2>/dev/null; then
+    # Check auth status. The subcommand differs per CLI, so it is a registry
+    # field (authStatusArgs). extraRunArgs comes first, as in the wrapper's
+    # cmd_agent: it decides where the CLI looks for the login.
+    local auth_status_args=()
+    read -ra auth_status_args <<< "$(runtime_field "$RUNTIME" "extraRunArgs") $(runtime_field "$RUNTIME" "authStatusArgs")"
+    # bash 3.2 treats an empty array as unset under nounset.
+    if "${COMPOSE_CMD[@]}" exec -T "$primary_svc" "$runtime_binary" ${auth_status_args[@]+"${auth_status_args[@]}"} 2>/dev/null; then
         log_success "Authentication verified"
     else
         log_warn "Authentication not verified (may need browser login or API key check)"
@@ -1283,6 +1298,30 @@ run_verification() {
 
 # --- Summary ------------------------------------------------------------------
 
+# print_login_commands
+# One login command per account. They go through `exec` because the runtime
+# subcommands (`claude-docker claude`) accept a service but no CLI arguments.
+# That also means extraRunArgs must be spelled out here: cmd_agent adds it only
+# for the runtime subcommands, and without it a host config linked into the
+# account could send the login to a store outside the account directory.
+# Past three accounts the pattern is clear and the list would bury the rest.
+print_login_commands() {
+    local service_prefix binary extra_run_args login_args i letter shown="$NUM_ACCOUNTS"
+    service_prefix=$(runtime_field "$RUNTIME" "servicePrefix")
+    binary=$(runtime_field "$RUNTIME" "binary")
+    extra_run_args=$(runtime_field "$RUNTIME" "extraRunArgs")
+    login_args=$(runtime_field "$RUNTIME" "loginArgs")
+    (( shown > 3 )) && shown=3
+
+    for i in $(seq 1 "$shown"); do
+        letter=$(index_to_letter "$i")
+        echo -e "${DIM}  scripts/claude-docker exec ${service_prefix}-${letter} ${binary} ${extra_run_args:+${extra_run_args} }${login_args}${NC}"
+    done
+    if (( NUM_ACCOUNTS > shown )); then
+        echo -e "${DIM}  (Same command for the remaining accounts, up to ${service_prefix}-$(index_to_letter "$NUM_ACCOUNTS"))${NC}"
+    fi
+}
+
 print_summary() {
     # build_compose_cmd is called for parity with other entry points even
     # though the summary prints only scripts/claude-docker wrapper commands.
@@ -1311,14 +1350,18 @@ print_summary() {
         echo ""
     fi
 
-    echo -e "  ${CYAN}# Start Claude Code${NC}"
-    echo -e "  scripts/claude-docker claude"
+    # The wrapper's subcommand is the runtime's registry key, and the service
+    # it attaches to carries that runtime's prefix.
+    echo -e "  ${CYAN}# Start $(runtime_field "$RUNTIME" "displayName")${NC}"
+    echo -e "  scripts/claude-docker ${RUNTIME}"
     echo ""
 
-    echo -e "  ${CYAN}# Start second account (separate terminal)${NC}"
-    echo -e "  scripts/claude-docker claude claude-b"
+    if (( NUM_ACCOUNTS > 1 )); then
+        echo -e "  ${CYAN}# Start second account (separate terminal)${NC}"
+        echo -e "  scripts/claude-docker ${RUNTIME} $(runtime_field "$RUNTIME" "servicePrefix")-b"
+        echo ""
+    fi
 
-    echo ""
     echo -e "  ${CYAN}# Container management${NC}"
     echo -e "  scripts/claude-docker ps       ${DIM}# status${NC}"
     echo -e "  scripts/claude-docker logs     ${DIM}# follow logs${NC}"
@@ -1330,9 +1373,9 @@ print_summary() {
     echo ""
 
     if [[ "$AUTH_PATH" == "A" ]]; then
-        echo -e "${DIM}  First run? Authenticate inside the container:${NC}"
-        echo -e "${DIM}  scripts/claude-docker claude${NC}"
-        echo -e "${DIM}  (Follow the OAuth prompt — credentials persist in bind-mounted state dir)${NC}"
+        echo -e "${DIM}  First run? Log in once per container; each can use a different account:${NC}"
+        print_login_commands
+        echo -e "${DIM}  (Follow the login prompt — credentials persist in that account's state dir)${NC}"
     fi
 
     echo ""

@@ -866,7 +866,7 @@ function Show-Help {
     Write-Host 'INTERACTIVE' -ForegroundColor White
     Write-Host '  claude [service]      ' -ForegroundColor Green -NoNewline; Write-Host 'Start Claude Code (default: claude-a)'
     Write-Host '  codex [service]       ' -ForegroundColor Green -NoNewline; Write-Host 'Start OpenAI Codex CLI (default: codex-a)'
-    Write-Host '  gemini [service]      ' -ForegroundColor Green -NoNewline; Write-Host 'Start Google Gemini CLI (default: gemini-a)'
+    Write-Host '  agy [service]         ' -ForegroundColor Green -NoNewline; Write-Host 'Start Antigravity CLI (default: agy-a)'
     Write-Host '  gh-auth [target]      ' -ForegroundColor Green -NoNewline; Write-Host 'Import shared or per-account host gh credentials'
     Write-Host '                        Per-account: <service-or-letter> --user <login> | --all'
     Write-Host '  exec <service> [cmd]  ' -ForegroundColor Green -NoNewline; Write-Host 'Open a shell or run a command in a service'
