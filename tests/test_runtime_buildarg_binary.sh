@@ -263,6 +263,18 @@ for entry in "claude|auth login" "codex|login --device-auth" "agy|login --no-bro
     else
         fail "$rt login commands" "got: $(printf '%s' "$got" | tr '\n' ';')"
     fi
+
+    # The same summary tells the user how to start the CLI. It used to name
+    # claude for every runtime, which attaches to a service that an agy or
+    # codex install does not have.
+    plain="$(sed $'s/\033\\[[0-9;]*m//g' "$WORK/installer.log")"
+    if printf '%s\n' "$plain" | grep -qxF "  scripts/claude-docker $rt" &&
+       printf '%s\n' "$plain" | grep -qxF "  scripts/claude-docker $rt $rt-b" &&
+       { [ "$rt" = claude ] || ! printf '%s\n' "$plain" | grep -qE 'claude-docker claude( |$)'; }; then
+        pass "$rt summary starts $rt in $rt-a and $rt-b"
+    else
+        fail "$rt start commands" "$(printf '%s\n' "$plain" | grep -E 'claude-docker [a-z]+( [a-z]+-b)?$' | tr '\n' ';')"
+    fi
 done
 
 got="$(login_commands agy 5 A | wc -l | tr -d ' ')"
@@ -330,6 +342,13 @@ if [ -z "$hits" ] && printf '%s' "$summary_ps1" | grep -q '^ *Write-LoginCommand
     pass "install.ps1 login guidance names no runtime by hand"
 else
     fail "install.ps1 login guidance" "${hits:-the summary does not call Write-LoginCommand, or the old text remains}"
+fi
+if printf '%s' "$summary_ps1" | grep -q 'claude-docker\.ps1 claude'; then
+    fail "install.ps1 start commands" "the summary names the claude subcommand by hand"
+elif printf '%s' "$summary_ps1" | grep -qF 'claude-docker.ps1 $($Script:Runtime) ${startPrefix}-b'; then
+    pass "install.ps1 start commands use the selected runtime and its prefix"
+else
+    fail "install.ps1 start commands" "expected the runtime and its service prefix in the second-account line"
 fi
 
 # ---------------------------------------------------------------------------

@@ -1344,12 +1344,14 @@ print_summary() {
         echo ""
     fi
 
-    echo -e "  ${CYAN}# Start Claude Code${NC}"
-    echo -e "  scripts/claude-docker claude"
+    # The wrapper's subcommand is the runtime's registry key, and the service
+    # it attaches to carries that runtime's prefix.
+    echo -e "  ${CYAN}# Start $(runtime_field "$RUNTIME" "displayName")${NC}"
+    echo -e "  scripts/claude-docker ${RUNTIME}"
     echo ""
 
     echo -e "  ${CYAN}# Start second account (separate terminal)${NC}"
-    echo -e "  scripts/claude-docker claude claude-b"
+    echo -e "  scripts/claude-docker ${RUNTIME} $(runtime_field "$RUNTIME" "servicePrefix")-b"
 
     echo ""
     echo -e "  ${CYAN}# Container management${NC}"

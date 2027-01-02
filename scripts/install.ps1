@@ -1121,11 +1121,15 @@ function Show-Summary {
         Write-Host ''
     }
 
-    Write-Host '  # Start Claude Code' -ForegroundColor Cyan
-    Write-Host '  .\scripts\claude-docker.ps1 claude'
+    # The wrapper's subcommand is the runtime's registry key, and the service
+    # it attaches to carries that runtime's prefix.
+    $startName = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'displayName'
+    $startPrefix = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'servicePrefix'
+    Write-Host "  # Start $startName" -ForegroundColor Cyan
+    Write-Host "  .\scripts\claude-docker.ps1 $($Script:Runtime)"
     Write-Host ''
     Write-Host '  # Start second account (separate terminal)' -ForegroundColor Cyan
-    Write-Host '  .\scripts\claude-docker.ps1 claude claude-b'
+    Write-Host "  .\scripts\claude-docker.ps1 $($Script:Runtime) ${startPrefix}-b"
     Write-Host ''
     Write-Host '  # Container management' -ForegroundColor Cyan
     Write-Host '  .\scripts\claude-docker.ps1 ps       ' -NoNewline; Write-Host '# status' -ForegroundColor DarkGray
