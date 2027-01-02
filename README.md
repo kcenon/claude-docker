@@ -1,6 +1,6 @@
 # Claude Docker
 
-Status: active · Version [`2027.01.02`](VERSION) · Base image `node:26.13.0-slim` (Debian trixie)
+Status: active · Version [`2027.01.02.1`](VERSION) · Base image `node:26.15.1-slim` (Debian trixie)
 
 Run multiple isolated accounts for Claude Code, OpenAI Codex CLI, or Google
 Gemini CLI on a single host while sharing source code and one Docker image.
