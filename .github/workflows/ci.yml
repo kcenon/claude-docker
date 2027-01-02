@@ -629,7 +629,10 @@ jobs:
           # The fixture sets HOME=/tmp/claude-test; create the per-account
           # state dirs, the read-only host config mount (~/.gemini, the
           # directory agy shares with Gemini tools), the gh config mount, and
-          # the project dir so the keyless bind mounts resolve.
+          # the project dir so the keyless bind mounts resolve. Mounts derived
+          # from HOME follow the runner's own HOME instead, because a shell
+          # value outranks .env; `claude-docker up` creates those state
+          # directories itself, as the host user.
           mkdir -p /tmp/claude-test/.agy-state/account-a \
                    /tmp/claude-test/.agy-state/account-b \
                    /tmp/claude-test/.gemini \
