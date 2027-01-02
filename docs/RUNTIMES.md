@@ -63,10 +63,13 @@ it into the account's directory. Credentials, conversations, logs, and caches
 are not linked; they stay in the writable account state directory.
 
 `antigravity-cli/settings.json` is not linked. The entrypoint builds it from the
-host file at every container start, so make lasting changes on the host. Without
-a host file, as in `isolated` mode, it starts from the account's existing
-settings. It sets or removes `modelProvider` according to the account's API key,
-as described below.
+host file at every container start, so changes made to it inside the container
+are lost on restart; make them on the host. Without a host file, including in
+`isolated` mode, the entrypoint starts from the account's existing
+`settings.json`, or from an empty object. It then sets or removes
+`modelProvider` according to the account's API key, as described below. If the
+file it starts from is not a JSON object, it prints a warning and leaves the
+account's file unchanged.
 
 An installation that used the earlier Gemini CLI runtime keeps its
 `~/.gemini-state/` directory. No script manages that directory any more; it
@@ -182,7 +185,7 @@ runtime with this checklist:
    automatically. The installers still include Claude-specific version/config
    prompts; add explicit handling when the new CLI uses a different contract.
    They verify authentication with `<binary>` followed by the registry's
-   `authStatusArgs`.
+   `authStatusArgs`, so set that field to the command that reports the login.
 
 5. **Add verification and documentation.** At minimum, add a Compose fixture,
    bash/PowerShell generator-equivalence coverage, attach-argv coverage, and Go

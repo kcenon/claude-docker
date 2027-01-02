@@ -185,7 +185,7 @@ Two installer scripts are pinned in the `Dockerfile`:
 
 The image build stops when a published script no longer matches its checksum.
 That refusal is intended, but nobody sees it until someone builds. The
-`installer-checksum.yml` workflow therefore compares both published scripts with
+`Installer checksums` workflow therefore compares both published scripts with
 the `Dockerfile` of `main` and of `develop` once a day, without running them, and
 can also be dispatched manually. The schedule becomes
 active when the workflow reaches the default branch. A failed run is the
@@ -198,7 +198,7 @@ notification; it changes nothing in the repository.
 |---|---|---|
 | 0 | The checksums match. | None. |
 | 1 | A published script changed; image builds fail. | Update its checksum as described below. |
-| 2 | The check could not be made: the download failed or the `Dockerfile` could not be parsed. | Read the message and rerun. This says nothing about the checksum. |
+| 2 | No mismatch was found, but a check could not be made: a download failed or the `Dockerfile` could not be parsed. | Read the message and rerun. This says nothing about the checksum that was not checked. |
 
 To update a checksum:
 
