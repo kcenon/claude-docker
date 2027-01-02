@@ -28,7 +28,7 @@ if ($PSVersionTable.PSEdition -eq 'Core' -and $PSVersionTable.OS -and $PSVersion
 # Canonical .env key list (must be written by all platform installers):
 #   HOME, PROJECT_DIR, CONTAINER_PROJECT_DIR, CLAUDE_CONFIG_SOURCE (optional),
 #   <runtime buildArg> (optional; CLAUDE_CODE_VERSION, CODEX_CLI_VERSION or
-#     GEMINI_CLI_VERSION, whichever the selected runtime names),
+#     AGY_CLI_VERSION, whichever the selected runtime names),
 #   CLAUDE_API_KEY_A/B (Path B only),
 #   PROJECT_DIR_A/B + CONTAINER_PROJECT_DIR_A/B (Tier B only),
 #   GIT_USER_NAME, GIT_USER_EMAIL (optional),
@@ -56,7 +56,7 @@ $Script:RuntimeBuildArg = ''
 $Script:RuntimeDisplayName = ''
 $Script:ApiKeyA = ''
 $Script:ApiKeyB = ''
-# Selected agent runtime (claude, codex, gemini, ...). Defaults to claude so a
+# Selected agent runtime (claude, codex, agy, ...). Defaults to claude so a
 # non-interactive or default install behaves exactly as before (see #273).
 $Script:Runtime = 'claude'
 $Script:GhAuthMode = 'shared'
@@ -333,13 +333,18 @@ function Get-Configuration {
     Write-LogInfo "Project directory: $($Script:SourceDir)"
 
     # Runtime CLI version. The prompt is unconditional, so it also runs for a
-    # codex or gemini install -- and the value used to be written as
+    # codex or agy install -- and the value used to be written as
     # CLAUDE_CODE_VERSION regardless (#356, row 4). That dropped the chosen
     # runtime's own pin and fed the number to the Claude installer inside the
     # image instead. The variable name comes from the registry now, the same
     # way generate-compose.ps1 resolves it.
     $Script:RuntimeBuildArg = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'buildArg'
     $Script:RuntimeDisplayName = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'displayName'
+    if ($Script:Runtime -eq 'agy') {
+        # Its installer has no version selector, so the Dockerfile can only
+        # compare the answer with what was installed.
+        Write-LogInfo "$($Script:RuntimeDisplayName) always installs the latest release; a specific version is only checked, and the build fails if it differs."
+    }
     $Script:RuntimeVersion = Read-Input -Question "$($Script:RuntimeDisplayName) version (enter specific version or 'latest')" -Default 'latest'
     if ($Script:RuntimeVersion -eq 'latest') {
         $Script:RuntimeVersion = ''
@@ -392,7 +397,7 @@ function Get-Configuration {
     }
 
     # API keys (Path B). The .env variable prefix is resolved from the runtime
-    # registry (CLAUDE_API_KEY_ / CODEX_API_KEY_ / GEMINI_API_KEY_ / ...).
+    # registry (CLAUDE_API_KEY_ / CODEX_API_KEY_ / AGY_API_KEY_ / ...).
     $Script:ApiKeys = @()
     if ($Script:AuthPath -eq 'B') {
         $apiKeyPrefix = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'apiKeyVarPrefix'
@@ -974,7 +979,7 @@ function Install-Dependencies {
     }
 
     # Service names use the selected runtime's registry servicePrefix
-    # (claude-a, codex-a, gemini-a, ...) so npm install targets the right
+    # (claude-a, codex-a, agy-a, ...) so npm install targets the right
     # containers (see #273).
     $servicePrefix = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'servicePrefix'
     $services = @()
@@ -1001,7 +1006,7 @@ function Invoke-Verification {
     Write-LogStep 'Verifying setup'
 
     # The primary service name and the runtime binary are resolved from the
-    # registry (claude-a/claude, codex-a/codex, gemini-a/gemini — see #273).
+    # registry (claude-a/claude, codex-a/codex, agy-a/agy — see #273).
     $servicePrefix = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'servicePrefix'
     $runtimeBinary = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'binary'
     $primarySvc = "$servicePrefix-a"
@@ -1026,8 +1031,11 @@ function Invoke-Verification {
         Write-LogWarn "Could not verify $runtimeBinary (container may still be starting)"
     }
 
-    # Check auth status (Path A: OAuth login required; Path B: API key validates)
-    $null = Invoke-Compose -ProjectRoot $ProjectRoot -ComposeArgs @('exec', '-T', $primarySvc, $runtimeBinary, 'auth', 'status') 2>$null
+    # Check auth status (Path A: OAuth login required; Path B: API key validates).
+    # The subcommand differs per CLI, so it is a registry field (authStatusArgs),
+    # split on whitespace like extraRunArgs.
+    $authStatusArgs = @((Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'authStatusArgs') -split '\s+')
+    $null = Invoke-Compose -ProjectRoot $ProjectRoot -ComposeArgs (@('exec', '-T', $primarySvc, $runtimeBinary) + $authStatusArgs) 2>$null
     if ($LASTEXITCODE -eq 0) {
         Write-LogSuccess 'Authentication verified'
     }

@@ -1,8 +1,8 @@
 # Base: node:26.15.1-slim (Debian/glibc)
 # Pinned to a specific patch version AND content digest so upstream tag
 # movement cannot silently change the base layers. The full image is not
-# byte-for-byte reproducible because later apt/npm installs may track current
-# repository contents. To bump:
+# byte-for-byte reproducible because later apt/npm/CLI installs may track
+# current repository contents. To bump:
 #   1. Check <https://hub.docker.com/_/node/tags?name=slim> for the latest
 #      release in the pinned 26.x line
 #   2. Capture the digest on a trusted host (REQUIRED, not optional):
@@ -22,18 +22,25 @@ FROM node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c
 # hadolint rule DL4006 requires this for any RUN that uses `|`.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# Version pinning via build arg (omit for latest)
+# Version pinning via build arg (omit for latest). AGY_CLI_VERSION is declared
+# with its install layer below because it checks a version instead of picking one.
 ARG CLAUDE_CODE_VERSION
 ARG CODEX_CLI_VERSION
-ARG GEMINI_CLI_VERSION
 
 WORKDIR /workspace
 
 # Dev tools — single layer, cache cleaned.
 # python3 is included so hook test harnesses (e.g. claude-config
 # tests/hooks/test-*.sh) that validate JSON via `python3 -m json.tool`
-# fall back correctly when jq is unavailable; the image stays slim
-# because this is the interpreter only, no pip or venv.
+# fall back correctly when jq is unavailable. python3-pip and python3-venv
+# come with it so projects can install their own Python tooling.
+#
+# The second block is the C/C++ toolchain: compilers, build and analysis
+# tools, and the test and support libraries that several of the projects built
+# in these containers take from apt. autoconf-archive, pkg-config, zip and
+# unzip are also prerequisites for vcpkg ports. Second versions of a compiler,
+# documentation generators, and toolchains installed outside apt are left to
+# the projects that need them.
 #
 # DL3008 waived: rolling Debian base tracks security updates via the
 # digest-pinned node:26.15.1-slim; per-package apt pins would be churn
@@ -50,9 +57,37 @@ RUN apt-get update \
        sudo \
        procps \
        python3 \
+       python3-pip \
+       python3-venv \
        bubblewrap \
        socat \
        tzdata \
+       autoconf \
+       autoconf-archive \
+       automake \
+       build-essential \
+       clang \
+       clang-format \
+       clang-tidy \
+       cmake \
+       cppcheck \
+       gdb \
+       lcov \
+       libbenchmark-dev \
+       libc++-dev \
+       libc++abi-dev \
+       libfmt-dev \
+       libgmock-dev \
+       libgtest-dev \
+       libsqlite3-dev \
+       libssl-dev \
+       libtool \
+       lld \
+       ninja-build \
+       pkg-config \
+       shellcheck \
+       unzip \
+       zip \
     && rm -rf /var/lib/apt/lists/*
 
 # Install GitHub CLI (gh) — separate layer for cache efficiency
@@ -106,26 +141,69 @@ RUN curl -fsSL https://claude.ai/install.sh -o /tmp/claude-install.sh \
 # Add the native install location to PATH for all users
 ENV PATH="/home/node/.local/bin:${PATH}"
 
-# Install Codex CLI, Gemini CLI, and statusline tools globally (npm packages)
+# Keep the agy binary the image installed. By default the CLI replaces its own
+# executable in the background, which would leave each container on a different
+# version than its image and cannot work on the isolated profile's read-only
+# root. Updates come from rebuilding the image. Set before the install layer so
+# that running the CLI there does not start an update either.
+ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
+
+# Install Antigravity CLI (agy) via its native installer, which places a single
+# executable at $HOME/.local/bin/agy. HOME is forced for the same reason as in
+# the Claude Code layer.
 #
-# Codex and Gemini share this npm layer: both runtimes install via npm
-# (installMethod "npm" in runtimes.json), so a single RUN keeps the image
-# layer count down. Each CLI keeps its own version-pin ARG.
+# The installer always fetches the newest release and has no version option, so
+# AGY_CLI_VERSION cannot select one. When set, it fails the build if a different
+# version was installed.
 #
-# DL3016 waived: @openai/codex, @google/gemini-cli, ccstatusline, and
-# claude-limitline are latest-tracking helper packages; pinning them would
-# block bug fixes without a security benefit. CODEX_CLI_VERSION and
-# GEMINI_CLI_VERSION are available when reproducibility is preferred.
+# When the published installer changes, review its content and update this
+# checksum, as for CLAUDE_INSTALLER_SHA256 above.
+ARG AGY_CLI_VERSION
+ARG AGY_INSTALLER_SHA256=588bcc376fb7c3ba60f3720bccb3c431644e1e19aebffb32db2be857dcbd15d5
+
+# `set -e` instead of the && chain used for Claude Code: `|| true` inside such a
+# chain also swallows a failure before it, and the .local tree that layer
+# created would let the remaining commands succeed after a checksum mismatch.
+#
+# Only agy's own files change owner. A recursive chown or chmod over .local
+# would copy the Claude Code binary into this layer a second time. The installer
+# ends by running `agy install`, which may create shell startup files as root,
+# hence the sweep over the top level of the home directory. .cache is removed
+# when empty so that the runtime user can create its own.
+RUN set -eux; \
+    curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/agy-install.sh; \
+    echo "${AGY_INSTALLER_SHA256}  /tmp/agy-install.sh" | sha256sum -c -; \
+    HOME=/home/node bash /tmp/agy-install.sh; \
+    rm -f /tmp/agy-install.sh; \
+    test -x /home/node/.local/bin/agy; \
+    installed="$(HOME=/home/node /home/node/.local/bin/agy --version)"; \
+    if [ -z "$installed" ]; then \
+        echo "[build] ERROR: agy --version printed nothing" >&2; \
+        exit 1; \
+    fi; \
+    if [ -n "${AGY_CLI_VERSION:-}" ] && [ "$installed" != "$AGY_CLI_VERSION" ]; then \
+        echo "[build] ERROR: AGY_CLI_VERSION=$AGY_CLI_VERSION but the installer provided $installed. It always installs the latest release, so this argument can only check the version. Update or unset it." >&2; \
+        exit 1; \
+    fi; \
+    chown node:node /home/node/.local/bin/agy; \
+    chmod a+rx /home/node/.local/bin/agy; \
+    rm -rf /home/node/.cache/antigravity /home/node/.gemini /root/.gemini; \
+    if [ -d /home/node/.cache ]; then \
+        rmdir --ignore-fail-on-non-empty /home/node/.cache; \
+    fi; \
+    find /home/node -maxdepth 1 -user root -exec chown node:node {} +
+
+# Install Codex CLI and statusline tools globally (npm packages)
+#
+# DL3016 waived: @openai/codex, ccstatusline, and claude-limitline are
+# latest-tracking helper packages; pinning them would block bug fixes without a
+# security benefit. CODEX_CLI_VERSION is available when reproducibility is
+# preferred.
 # hadolint ignore=DL3016
 RUN if [ -n "${CODEX_CLI_VERSION:-}" ]; then \
         npm install -g "@openai/codex@${CODEX_CLI_VERSION}" ccstatusline claude-limitline; \
     else \
         npm install -g @openai/codex ccstatusline claude-limitline; \
-    fi \
-    && if [ -n "${GEMINI_CLI_VERSION:-}" ]; then \
-        npm install -g "@google/gemini-cli@${GEMINI_CLI_VERSION}"; \
-    else \
-        npm install -g @google/gemini-cli; \
     fi \
     && npm cache clean --force
 

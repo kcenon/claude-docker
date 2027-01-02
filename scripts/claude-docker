@@ -6,7 +6,7 @@
 #
 # Commands:
 #   up/down/restart      Manage containers
-#   claude/codex/gemini  Start a registered agent runtime
+#   claude/codex/agy     Start a registered agent runtime
 #   exec <svc>           Open a shell or run a command in a service
 #   gh-auth              Import host GitHub credentials
 #   usage [type]         Token usage report (Claude only)
@@ -987,7 +987,7 @@ ${BOLD}LIFECYCLE${NC}
 ${BOLD}INTERACTIVE${NC}
   ${GREEN}claude${NC} [service]      Start Claude Code (default: claude-a)
   ${GREEN}codex${NC} [service]       Start OpenAI Codex CLI (default: codex-a)
-  ${GREEN}gemini${NC} [service]      Start Google Gemini CLI (default: gemini-a)
+  ${GREEN}agy${NC} [service]         Start Antigravity CLI (default: agy-a)
   ${GREEN}gh-auth${NC} [target]      Import shared or per-account host gh credentials
                         Per-account: <service-or-letter> --user <login> | --all
   ${GREEN}exec${NC} <service> [cmd]  Open a shell or run a command in a service

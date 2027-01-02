@@ -27,7 +27,7 @@ fi
 # Canonical .env key list (must be written by all platform installers):
 #   HOME, PROJECT_DIR, CONTAINER_PROJECT_DIR, CLAUDE_CONFIG_SOURCE (optional),
 #   <runtime buildArg> (optional; CLAUDE_CODE_VERSION, CODEX_CLI_VERSION or
-#     GEMINI_CLI_VERSION, whichever the selected runtime names),
+#     AGY_CLI_VERSION, whichever the selected runtime names),
 #   CLAUDE_API_KEY_A/B (Path B only),
 #   PROJECT_DIR_A/B + CONTAINER_PROJECT_DIR_A/B (Tier B only),
 #   GIT_USER_NAME, GIT_USER_EMAIL (optional),
@@ -61,7 +61,7 @@ SOURCE_DIR=""
 RUNTIME_VERSION=""
 RUNTIME_BUILD_ARG=""
 RUNTIME_DISPLAY_NAME=""
-# Selected agent runtime (claude, codex, gemini, ...). Defaults to claude so a
+# Selected agent runtime (claude, codex, agy, ...). Defaults to claude so a
 # non-interactive or default install behaves exactly as before (see #273).
 RUNTIME="claude"
 GH_AUTH_MODE="shared"
@@ -628,13 +628,18 @@ collect_configuration() {
     log_info "Project directory: $SOURCE_DIR"
 
     # Runtime CLI version. The prompt is unconditional, so it also runs for a
-    # codex or gemini install -- and the value used to be written as
+    # codex or agy install -- and the value used to be written as
     # CLAUDE_CODE_VERSION regardless (#356, row 4). That dropped the chosen
     # runtime's own pin and fed the number to the Claude installer inside the
     # image instead. The variable name comes from the registry now, the same
     # way generate-compose.sh resolves it.
     RUNTIME_BUILD_ARG=$(runtime_field "$RUNTIME" buildArg)
     RUNTIME_DISPLAY_NAME=$(runtime_field "$RUNTIME" displayName)
+    if [[ "$RUNTIME" == "agy" ]]; then
+        # Its installer has no version selector, so the Dockerfile can only
+        # compare the answer with what was installed.
+        log_info "$RUNTIME_DISPLAY_NAME always installs the latest release; a specific version is only checked, and the build fails if it differs."
+    fi
     RUNTIME_VERSION=$(prompt_input "$RUNTIME_DISPLAY_NAME version (enter specific version or 'latest')" "latest")
     if [[ "$RUNTIME_VERSION" == "latest" ]]; then
         RUNTIME_VERSION=""
@@ -682,7 +687,7 @@ collect_configuration() {
     fi
 
     # API keys (Path B). The .env variable prefix is resolved from the runtime
-    # registry (CLAUDE_API_KEY_ / CODEX_API_KEY_ / GEMINI_API_KEY_ / ...).
+    # registry (CLAUDE_API_KEY_ / CODEX_API_KEY_ / AGY_API_KEY_ / ...).
     API_KEYS=()
     if [[ "$AUTH_PATH" == "B" ]]; then
         local api_key_prefix
@@ -935,11 +940,14 @@ create_state_dirs() {
     done
 
     # Harden any existing credential files (Path A OAuth stores them under the
-    # account state dir; the filename is the registry's credentialFiles field).
+    # account state dir; the registry's credentialFiles field is relative to
+    # it). -path rather than -name: the field may contain a directory
+    # (antigravity-cli/...), which -name can never match. For a bare filename
+    # the two select the same files.
     local cred_file
     cred_file=$(runtime_field "$RUNTIME" "credentialFiles")
     local cred_files
-    cred_files=$(find "$HOME/$state_dir" -name "*${cred_file}" -o -name "$cred_file" 2>/dev/null || true)
+    cred_files=$(find "$HOME/$state_dir" -path "*${cred_file}" 2>/dev/null || true)
     if [[ -n "$cred_files" ]]; then
         while IFS= read -r cfile; do
             chmod 600 "$cfile"
@@ -1195,7 +1203,7 @@ install_dependencies() {
     build_compose_cmd
 
     # Service names use the runtime's registry servicePrefix (claude-a,
-    # codex-a, gemini-a, ...) so npm install targets the right containers.
+    # codex-a, agy-a, ...) so npm install targets the right containers.
     local service_prefix
     service_prefix=$(runtime_field "$RUNTIME" "servicePrefix")
     local services=()
@@ -1226,7 +1234,7 @@ run_verification() {
     build_compose_cmd
 
     # The primary service name and the runtime binary are resolved from the
-    # registry (claude-a/claude, codex-a/codex, gemini-a/gemini — see #273).
+    # registry (claude-a/claude, codex-a/codex, agy-a/agy — see #273).
     local service_prefix runtime_binary primary_svc
     service_prefix=$(runtime_field "$RUNTIME" "servicePrefix")
     runtime_binary=$(runtime_field "$RUNTIME" "binary")
@@ -1248,8 +1256,11 @@ run_verification() {
         log_warn "Could not verify $runtime_binary (container may still be starting)"
     fi
 
-    # Check auth status
-    if "${COMPOSE_CMD[@]}" exec -T "$primary_svc" "$runtime_binary" auth status 2>/dev/null; then
+    # Check auth status. The subcommand differs per CLI, so it is a registry
+    # field (authStatusArgs), word-split here like extraRunArgs.
+    local auth_status_args=()
+    read -ra auth_status_args <<< "$(runtime_field "$RUNTIME" "authStatusArgs")"
+    if "${COMPOSE_CMD[@]}" exec -T "$primary_svc" "$runtime_binary" "${auth_status_args[@]}" 2>/dev/null; then
         log_success "Authentication verified"
     else
         log_warn "Authentication not verified (may need browser login or API key check)"

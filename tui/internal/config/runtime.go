@@ -34,6 +34,7 @@ type RuntimeSpec struct {
 	InstallMethod        string `json:"installMethod"`
 	SkipPermissionsFlag  string `json:"skipPermissionsFlag"`
 	SkipDisablesSandbox  bool   `json:"skipDisablesSandbox"`
+	AuthStatusArgs       string `json:"authStatusArgs"`
 	ConfigFormat         string `json:"configFormat"`
 	BootstrapModule      string `json:"bootstrapModule"`
 	ExtraEnv             string `json:"extraEnv"`

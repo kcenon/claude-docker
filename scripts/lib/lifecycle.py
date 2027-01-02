@@ -1022,7 +1022,7 @@ def scale(root, count, language):
         # Save only configuration and Docker connection inputs, not unrelated
         # developer environment variables. They remain protected like .env.
         keys = set(read_env(backup / ".env")) | {"HOME", "UID", "GID", "PATH"}
-        keys.update(k for k in env if re.match(r"^(COMPOSE_|DOCKER_|CONTAINER_|ISOLAT|AGENT_|GH_|GIT_|CLAUDE_|CODEX_|GEMINI_|PROJECT_|IMAGE_|NUM_ACCOUNTS)", k))
+        keys.update(k for k in env if re.match(r"^(COMPOSE_|DOCKER_|CONTAINER_|ISOLAT|AGENT_|GH_|GIT_|CLAUDE_|CODEX_|AGY_|GEMINI_|PROJECT_|IMAGE_|NUM_ACCOUNTS)", k))
         saved = {k: env[k] for k in keys if k in env}
         journal = {"project": project, "files": previous, "environment": saved,
                    "candidate_environment": dict(saved, NUM_ACCOUNTS=str(count)),

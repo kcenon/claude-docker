@@ -7,8 +7,9 @@
 # Subjects: scripts/lib/bootstrap-common.sh (bootstrap_copy_dir,
 # bootstrap_link_item, bootstrap_crlf_normalize, the degradation channel),
 # the codex hooks block in scripts/lib/bootstrap-codex.sh, the account
-# directory hardening in scripts/lib/bootstrap-claude.sh, and the pre-exec
-# gate in scripts/entrypoint.sh.
+# directory hardening in scripts/lib/bootstrap-claude.sh, the links and the
+# generated settings in scripts/lib/bootstrap-agy.sh, and the pre-exec gate in
+# scripts/entrypoint.sh.
 #
 # The settings.json *transform* is not covered here -- that is
 # scripts/test-entrypoint-settings.sh, which already sources
@@ -23,9 +24,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Only bootstrap-common.sh is sourced here. bootstrap-claude.sh and
-# bootstrap-codex.sh both define runtime_bootstrap, so each is sourced inside
-# its own subshell below.
+# Only bootstrap-common.sh is sourced here. Every runtime module defines
+# runtime_bootstrap, so each is sourced inside its own subshell below.
 # shellcheck source=../scripts/lib/bootstrap-common.sh
 . "$PROJECT_ROOT/scripts/lib/bootstrap-common.sh"
 
@@ -324,10 +324,111 @@ echo "=== bootstrap-claude.sh: account state directory is 0700 ==="
     mode_of "$CLAUDE_CONFIG_DIR" > "$WORK/claude-home-mode"
 )
 
-# The directory holds the OAuth .credentials.json. codex and gemini both
-# hardened theirs; claude was the one that did not, and Docker Desktop
+# The directory holds the OAuth .credentials.json. codex and agy both
+# harden theirs; claude was the one that did not, and Docker Desktop
 # typically exposes Windows bind mounts as 0777 inside the container.
 assert_eq "claude hardens its account directory to 0700" "700" "$(cat "$WORK/claude-home-mode")"
+
+# ---------------------------------------------------------------------------
+echo ""
+echo "=== bootstrap-agy.sh: links, permissions and generated settings ==="
+# ---------------------------------------------------------------------------
+
+AGY_HOST="$WORK/agy-host/.gemini-host"
+
+# agy_boot HOME_DIR [NAME=VALUE...] -- one container start for that account.
+agy_boot() {
+    local home="$1"
+    shift
+    env -u AGY_CONFIG_SOURCE -u GEMINI_API_KEY \
+        HOME="$home" CLAUDE_DOCKER_HOST_CONFIG_ROOT="$WORK/agy-host" "$@" \
+        bash -uc '. "$1/scripts/lib/bootstrap-common.sh"
+                  . "$1/scripts/lib/bootstrap-agy.sh"
+                  runtime_bootstrap' _ "$PROJECT_ROOT" > "$WORK/agy.log" 2>&1
+}
+
+# agy_settings LABEL HOST ACCOUNT KEY EXPECTED
+# HOST and ACCOUNT are the file contents before the start; '-' means no file.
+# EXPECTED is compact JSON with sorted keys, or =TEXT for a byte comparison.
+agy_case=0
+agy_settings() {
+    local label="$1" host="$2" account="$3" key="$4" expected="$5" home file actual
+    agy_case=$((agy_case + 1))
+    home="$WORK/agy-case-$agy_case"
+    file="$home/.gemini/antigravity-cli/settings.json"
+    rm -rf "$WORK/agy-host"
+    mkdir -p "$AGY_HOST/antigravity-cli" "$(dirname "$file")"
+    [[ "$host" == - ]] || printf '%s' "$host" > "$AGY_HOST/antigravity-cli/settings.json"
+    [[ "$account" == - ]] || printf '%s' "$account" > "$file"
+    agy_boot "$home" GEMINI_API_KEY="$key"
+    if [[ "$expected" == =* ]]; then
+        expected="${expected#=}"
+        actual="$(cat "$file" 2>/dev/null)"
+    else
+        actual="$(jq -cS . "$file" 2>/dev/null)"
+    fi
+    assert_eq "$label" "$expected" "$actual"
+}
+
+KEY=placeholder-agy-key
+agy_settings "no files, no key: an empty object" - - "" '{}'
+agy_settings "no files, key: the provider is selected" - - "$KEY" '{"modelProvider":"gemini"}'
+agy_settings "host settings win over the account's" '{"a":1}' '{"b":2}' "" '{"a":1}'
+agy_settings "host settings keep their keys when the provider is added" \
+    '{"a":{"n":[1]}}' - "$KEY" '{"a":{"n":[1]},"modelProvider":"gemini"}'
+agy_settings "a key overrides another provider" '{"modelProvider":"x"}' - "$KEY" '{"modelProvider":"gemini"}'
+agy_settings "without a host file the account's own settings are kept" - '{"b":2}' "" '{"b":2}'
+agy_settings "a removed key removes the provider it selected" \
+    - '{"b":2,"modelProvider":"gemini"}' "" '{"b":2}'
+agy_settings "a host provider without a key is removed" '{"a":1,"modelProvider":"gemini"}' - "" '{"a":1}'
+agy_settings "another provider without a key is kept" '{"modelProvider":"x"}' - "" '{"modelProvider":"x"}'
+
+# Invalid host input leaves the account file byte for byte, key or no key.
+for bad in '{"a":' '' '[1]' '{} {}'; do
+    agy_settings "host file '$bad' leaves the account file alone" "$bad" '{ "b": 2 }' "$KEY" '={ "b": 2 }'
+    assert_contains "host file '$bad' is reported" "$(cat "$WORK/agy.log")" "not a JSON object"
+done
+
+# The key is a credential: it selects a provider and must not be stored or shown.
+agy_settings "the provider is selected on the leak check's start" - - "$KEY" '{"modelProvider":"gemini"}'
+if grep -rqF "$KEY" "$WORK/agy-case-$agy_case" "$WORK/agy.log"; then leaked=yes; else leaked=no; fi
+assert_eq "the key is neither written nor logged" "no" "$leaked"
+
+# Linked and unlinked host files, from a first start and then a restart.
+rm -rf "$WORK/agy-host"
+AGY_HOME="$WORK/agy-links"
+AGY_DIR="$AGY_HOME/.gemini"
+mkdir -p "$AGY_HOST/antigravity-cli" "$AGY_DIR/antigravity-cli"
+chmod 755 "$AGY_DIR" "$AGY_DIR/antigravity-cli"
+for f in GEMINI.md AGENTS.md antigravity-cli/keybindings.json antigravity-cli/antigravity-oauth-token; do
+    printf 'host\n' > "$AGY_HOST/$f"
+done
+printf '{"a":1}' > "$AGY_HOST/antigravity-cli/settings.json"
+printf 'account\n' > "$AGY_DIR/antigravity-cli/antigravity-oauth-token"
+agy_boot "$AGY_HOME"
+for f in GEMINI.md AGENTS.md antigravity-cli/keybindings.json; do
+    assert_eq "$f is linked from the host" "$AGY_HOST/$f" "$(readlink "$AGY_DIR/$f")"
+done
+assert_eq "settings.json is a file, not a link into the read-only mount" "no" \
+    "$([[ -L "$AGY_DIR/antigravity-cli/settings.json" ]] && echo yes || echo no)"
+assert_eq "the account's login token is not replaced by the host's" "account" \
+    "$(cat "$AGY_DIR/antigravity-cli/antigravity-oauth-token")"
+assert_eq "both account directories are 0700" "700 700" \
+    "$(mode_of "$AGY_DIR") $(mode_of "$AGY_DIR/antigravity-cli")"
+
+printf '{"a":2}' > "$AGY_HOST/antigravity-cli/settings.json"
+agy_boot "$AGY_HOME"
+assert_eq "a changed host file reaches the account on restart" '{"a":2}' \
+    "$(jq -cS . "$AGY_DIR/antigravity-cli/settings.json")"
+assert_eq "a restart leaves no temporary or backup files" "4" \
+    "$(find "$AGY_DIR/antigravity-cli" "$AGY_DIR/GEMINI.md" ! -type d | wc -l | tr -d ' ')"
+
+mkdir -p "$WORK/agy-explicit/antigravity-cli"
+printf 'explicit\n' > "$WORK/agy-explicit/GEMINI.md"
+printf '{"a":3}' > "$WORK/agy-explicit/antigravity-cli/settings.json"
+agy_boot "$AGY_HOME" AGY_CONFIG_SOURCE="$WORK/agy-explicit"
+assert_eq "AGY_CONFIG_SOURCE replaces the default for links and settings" 'explicit {"a":3}' \
+    "$(cat "$AGY_DIR/GEMINI.md") $(jq -cS . "$AGY_DIR/antigravity-cli/settings.json")"
 
 # ---------------------------------------------------------------------------
 echo ""

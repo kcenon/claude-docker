@@ -50,6 +50,11 @@ def verify(fixture, external):
             settings = json.loads(fixture.execute(index, "cat", config + "/settings.json"))
             assert fixture.execute(index, "sh", "-c", settings["hooks"]["SessionStart"][0]["hooks"][0]["command"]) == "hook-ok"
             assert fixture.execute(index, "sh", "-c", settings["statusLine"]["command"]) == "statusline-ok"
+        elif fixture.runtime == "agy":
+            # The fixture supplies a per-account key, which agy ignores unless
+            # the generated settings select the matching provider.
+            settings = json.loads(fixture.execute(index, "cat", config + "/antigravity-cli/settings.json"))
+            assert settings == {"theme": "fixture-" + letter, "modelProvider": "gemini"}
         fixture.execute(index, "sh", "-c", 'test "$GH_TOKEN" = "placeholder-github-$1" && test "$(printenv "$2")" = "placeholder-provider-$1"', "fixture", letter, fixture.spec["sdkApiKeyVar"])
         status = fixture.execute(index, "cat", "/proc/self/status")
         fields = dict(line.split(":", 1) for line in status.splitlines() if ":" in line)
@@ -112,7 +117,7 @@ def verify(fixture, external):
     executed += 4
     if external:
         # DNS/TLS/HTTP and public Git transport do not prove provider auth.
-        endpoint = {"claude": "https://api.anthropic.com", "codex": "https://api.openai.com", "gemini": "https://generativelanguage.googleapis.com"}[fixture.runtime]
+        endpoint = {"claude": "https://api.anthropic.com", "codex": "https://api.openai.com", "agy": "https://generativelanguage.googleapis.com"}[fixture.runtime]
         code = fixture.execute(0, "curl", "--max-time", "15", "--silent", "--show-error", "--output", "/dev/null", "--write-out", "%{http_code}", endpoint)
         assert 100 <= int(code) < 600
         fixture.execute(0, "curl", "--max-time", "15", "--silent", "--show-error", "--output", "/dev/null", "https://api.github.com")
@@ -145,11 +150,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image")
     parser.add_argument("--external", action="store_true")
-    parser.add_argument("--runtime", choices=("claude", "codex", "gemini", "all"), default="all")
+    parser.add_argument("--runtime", choices=("claude", "codex", "agy", "all"), default="all")
     args = parser.parse_args()
     policy.run(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=10)
     executed = 0
-    for runtime in ("claude", "codex", "gemini") if args.runtime == "all" else (args.runtime,):
+    for runtime in ("claude", "codex", "agy") if args.runtime == "all" else (args.runtime,):
         fixture = ContainerFixture(runtime=runtime, image=args.image)
         try:
             executed += verify(fixture, args.external)

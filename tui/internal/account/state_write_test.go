@@ -292,7 +292,7 @@ func TestClearAPICooldownsKeepsLiveEntries(t *testing.T) {
 
 // TestCooldownIsRuntimeAgnostic covers item 11 from the other side: the file
 // implementation scanned the claude state directories with a hardcoded
-// RuntimeClaude, so a codex or gemini install cleared nothing. Keyed by
+// RuntimeClaude, so a codex or agy install cleared nothing. Keyed by
 // letter in manager-scoped memory, there is no runtime in the path at all.
 func TestCooldownIsRuntimeAgnostic(t *testing.T) {
 	m := newTestManager(t, nil)

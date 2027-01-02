@@ -216,7 +216,7 @@ echo "== every declared field is populated somewhere =="
 # unexplained entry here would be the same disease this test exists to treat,
 # so the finding is stated rather than waived.
 #
-#   extraEnv -- empty for claude, codex and gemini. Its only reader is the Go
+#   extraEnv -- empty for agy, claude and codex. Its only reader is the Go
 #   struct field ExtraEnv in tui/internal/config/runtime.go:38, and nothing
 #   reads that. So it is declared, mapped, never populated and never
 #   consumed. Removing it is a registry schema change across three readers

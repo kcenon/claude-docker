@@ -21,7 +21,7 @@ on:
       runtime:
         description: Runtime for the nine-cell reference workload
         type: choice
-        options: [claude, codex, gemini]
+        options: [claude, codex, agy]
         default: claude
 
 permissions:

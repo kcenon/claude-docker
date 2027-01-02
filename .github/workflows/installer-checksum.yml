@@ -1,4 +1,4 @@
-name: Claude installer checksum
+name: Installer checksums
 
 on:
   schedule:
@@ -33,5 +33,5 @@ jobs:
           ref: ${{ matrix.base }}
           path: base
           persist-credentials: false
-      - name: Compare the pinned checksum with the published installer
+      - name: Compare each pinned checksum with the published installer
         run: python3 scripts/check-installer-checksum.py --dockerfile base/Dockerfile

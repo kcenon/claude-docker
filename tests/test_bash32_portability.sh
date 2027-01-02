@@ -65,8 +65,8 @@ for spelling in Codex CODEX cOdEx; do
     assert_eq "AGENT_RUNTIME=$spelling resolves to codex" "codex" "$actual"
 done
 
-assert_eq "an already-lowercase value is unchanged" "gemini" \
-    "$(AGENT_RUNTIME=gemini agent_runtime 2>&1)"
+assert_eq "an already-lowercase value is unchanged" "agy" \
+    "$(AGENT_RUNTIME=agy agent_runtime 2>&1)"
 assert_eq "an unset value defaults to claude" "claude" \
     "$(AGENT_RUNTIME='' agent_runtime 2>&1)"
 
@@ -96,7 +96,7 @@ for runtime_case in registry claude-only claude-last codex; do
 
         case "$runtime_case" in
             claude-only) runtime_list() { printf '%s\n' claude; } ;;
-            claude-last) runtime_list() { printf '%s\n' codex gemini claude; } ;;
+            claude-last) runtime_list() { printf '%s\n' agy codex claude; } ;;
         esac
 
         # Drive the complete configuration step without a TTY or credentials.
@@ -134,7 +134,7 @@ for runtime_case in registry claude-only claude-last codex; do
         "$(cat "$WORK/$runtime_case.selected")"
     if [[ "$runtime_case" != claude-only ]]; then
         assert_eq "$runtime_case offers all runtimes with claude first" \
-            "$(printf '%s\n' claude codex gemini)" \
+            "$(printf '%s\n' claude agy codex)" \
             "$(cat "$WORK/$runtime_case.options")"
     fi
 done
