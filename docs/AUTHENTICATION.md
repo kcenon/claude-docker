@@ -50,6 +50,22 @@ scripts/claude-docker exec claude-a claude auth login
 scripts/claude-docker exec claude-a claude auth status
 ```
 
+The accounts are independent: a login made in one container is not visible in
+another, so log in to each container with the account it should use. They can
+all be different subscriptions. The other runtimes work the same way with their
+own commands, each run through `scripts/claude-docker exec`; replace `-a` with
+the container's letter:
+
+| Runtime | Log in | Check | Login kept in |
+|---------|--------|-------|---------------|
+| Claude Code | `claude-a claude auth login` | `claude-a claude auth status` | `~/.claude-state/account-a/.credentials.json` |
+| Codex CLI | `codex-a codex login --device-auth` | `codex-a codex login status` | `~/.codex-state/account-a/auth.json` |
+| Antigravity CLI | `agy-a agy login --no-browser` | `agy-a agy login --status` | `~/.agy-state/account-a/antigravity-cli/antigravity-oauth-token` |
+
+After an OAuth install, the installer prints the login command for each
+account of the chosen runtime. [Runtimes](RUNTIMES.md) has what Codex needs
+enabled before a device code login, and how the Antigravity login is verified.
+
 If container-internal OAuth fails on macOS due to Docker network boundary
 limitations, switch to API keys in `.env`.
 

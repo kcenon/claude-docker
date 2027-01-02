@@ -174,8 +174,9 @@ authentication, Antigravity CLI's verification coverage, and adding a runtime.
 ### Authentication
 
 Each container keeps its own credentials in its state directory, so you
-authenticate once per account:
-`scripts/claude-docker exec claude-a claude auth login`. The GitHub CLI is
+authenticate once per account, and every account can be a different
+subscription: `scripts/claude-docker exec claude-a claude auth login`. Codex
+and Antigravity have their own login commands. The GitHub CLI is
 available in every container, with one shared token by default or one
 identity per container under `GH_AUTH_MODE=per-account`; see
 [Authentication](docs/AUTHENTICATION.md).

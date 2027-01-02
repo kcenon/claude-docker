@@ -25,11 +25,25 @@ read-only from `~/.codex/` and copied or linked into `CODEX_HOME` without
 importing `auth.json`, sessions, caches, or logs. Codex skills are mounted
 from `${AGENTS_SKILLS_DIR}` or `~/.agents/skills`.
 
+Log in once inside each account container. Every container keeps its own
+login in `auth.json` in its state directory, so each can use a different
+ChatGPT account:
+
+```bash
+scripts/claude-docker exec codex-a codex login --device-auth
+scripts/claude-docker exec codex-a codex login status
+```
+
+Device code login has to be enabled in the ChatGPT security settings first;
+see the Codex [authentication guide](https://developers.openai.com/codex/auth).
+Without it, sign in on a machine that has a browser and copy its `auth.json`
+into `~/.codex-state/account-<letter>/`. The `codex` wrapper starts the CLI
+with `cli_auth_credentials_store="file"`, which is also the CLI's default, so
+the login stays in that file and not in an operating system keyring.
+
 For API-key based Codex sessions, set per-account keys such as
 `CODEX_API_KEY_A`; the generator injects `OPENAI_API_KEY` only for accounts
-that have a non-empty key. The `codex` wrapper starts the CLI with
-`cli_auth_credentials_store="file"` so container logins persist in the
-account state bind mount.
+that have a non-empty key.
 
 The TUI can list and attach to Codex services. Claude-specific usage
 aggregation and `scripts/claude-docker usage` remain Claude-only.
@@ -77,6 +91,25 @@ holds those accounts' logins, so remove it by hand once it is no longer needed.
 
 ### Authentication
 
+**Account login.** This is what an OAuth install sets up. Log in once inside
+each account container; every container keeps its own login, so each can use a
+different Google account. `--no-browser` prints a URL and waits for the code to
+be pasted back:
+
+```bash
+scripts/claude-docker exec agy-a agy login --no-browser
+scripts/claude-docker exec agy-a agy login --status
+```
+
+`agy login --status` exits 0 when logged in and 1 otherwise. The CLI keeps the
+login in `antigravity-cli/antigravity-oauth-token` under `~/.gemini`, which in a
+container is the account's state directory. The login therefore survives the
+container being recreated and is not visible to the other accounts. The
+official documentation names the operating system's keyring as the store, which
+a container does not have, so CI checks in real containers that the CLI reads
+this file and that a second account does not see it (see the coverage table
+below).
+
 **API key.** Set per-account keys such as `AGY_API_KEY_A` in `.env` and
 regenerate the compose files. The generator injects `GEMINI_API_KEY` only for
 accounts that have a non-empty key. The CLI ignores that variable unless
@@ -87,21 +120,6 @@ without a key, so the entrypoint keeps the two in step:
 |-------------|----------------------------------------------------|
 | `AGY_API_KEY_<LETTER>` set | Set to `gemini` |
 | No key | `gemini` is removed, so the account login applies |
-
-**Account login.** Log in once inside each account container. `--no-browser`
-prints a URL and waits for the code to be pasted back:
-
-```bash
-scripts/claude-docker exec agy-a agy login --no-browser
-scripts/claude-docker exec agy-a agy login --status
-```
-
-`agy login --status` exits 0 when logged in and 1 otherwise. On macOS,
-Antigravity CLI 1.6.7 was observed to store the login in
-`~/.gemini/antigravity-cli/antigravity-oauth-token`. The registry expects the
-same path in a container, which would keep the login in the account state
-directory, but this has not been confirmed in a Linux container. If
-`--status` reports no login after the container is recreated, use an API key.
 
 See the official [installation and authentication
 guide](https://antigravity.google/docs/cli/install) and the [CLI
@@ -131,7 +149,8 @@ manual check. What each layer proves:
 | Step | Covered by | Needs a key or a terminal |
 |------|------------|---------------------------|
 | `generate-compose` emits a valid agy compose file | `compose-validate (agy)` job | no |
-| `claude-docker up` brings `agy-a` to a stable running state | `Antigravity up/down smoke` job | no |
+| `claude-docker up` brings `agy-a` and `agy-b` to a stable running state | `Antigravity up/down smoke` job | no |
+| each container reads its login from its own state directory, and the other account does not see it | login step of the smoke job | no |
 | `claude-docker agy` resolves to `exec agy-a agy` | `tests/test_agent_attach_argv.sh` | no |
 | the resolved binary runs inside the container | `agy --version` step of the smoke job | no |
 | the TUI discovers accounts under `~/.agy-state/account-*` | Go tests in `tui/internal/account` | no |
@@ -141,7 +160,8 @@ manual check. What each layer proves:
 The key-gated check is inert until the repository owner configures a
 `GEMINI_API_KEY` secret; without it the job emits a notice and passes, so a
 green run is not by itself evidence that authenticated access works. No CI step
-covers the account login.
+performs an account login either: the login step shows where the CLI reads a
+login from, using a file that is not a token, and not that Google accepts one.
 
 ## Adding a runtime
 
@@ -164,7 +184,7 @@ runtime with this checklist:
    | `buildArg` | Build argument emitted by the Compose generators; the Dockerfile must also declare and use it, either to select the version or, when the installer cannot select one, only to verify it |
    | `bootstrapModule` | Module sourced by `entrypoint.sh` |
    | `skipPermissionsFlag`, `extraRunArgs`, `supportsUsage`, `mountsAgentsSkills` | CLI and TUI capabilities |
-   | `authStatusArgs` | Arguments the installers pass to the binary to check the login, such as `auth status` or `login --status` |
+   | `authStatusArgs`, `loginArgs` | Arguments the installers pass to the binary to check the login (`auth status`, `login --status`), and the login command they print for each account (`auth login`, `login --no-browser`) |
    | `credentialFiles`, `oauthCredentialFile` | Permission hardening and authentication detection |
 
    `installMethod` is descriptive metadata today; no code dynamically installs
@@ -186,6 +206,9 @@ runtime with this checklist:
    prompts; add explicit handling when the new CLI uses a different contract.
    They verify authentication with `<binary>` followed by the registry's
    `authStatusArgs`, so set that field to the command that reports the login.
+   After an OAuth install they print `<binary>` followed by `loginArgs` once
+   per account; choose the form of the login that needs no browser inside the
+   container.
 
 5. **Add verification and documentation.** At minimum, add a Compose fixture,
    bash/PowerShell generator-equivalence coverage, attach-argv coverage, and Go
