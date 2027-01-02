@@ -708,10 +708,11 @@ jobs:
             docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$mount\"}}{{.Source}}{{end}}{{end}}" \
               "$(bash scripts/claude-docker compose ps -q "$1")"
           }
-          # token_in DIR -- sudo: the account directories are 0700 and owned by
-          # the container user.
+          # token_in DIR TEST -- TEST is -f where the written file must be and
+          # -e where nothing may be. sudo: the account directories are 0700
+          # and owned by the container user.
           token_in() {
-            if [[ -n "$1" ]] && sudo test -e "$1/$rel"; then echo yes; else echo no; fi
+            if [[ -n "$1" ]] && sudo test "$2" "$1/$rel"; then echo yes; else echo no; fi
           }
 
           # check_writer WRITER WRITER_DIR OTHER OTHER_DIR
@@ -724,8 +725,8 @@ jobs:
               sh -c 'printf "not a token\n" > "$1"' _ "$mount/$rel"
             # Looked up before agy runs again, so that this is about the mount
             # and not about what agy does with a file it cannot read.
-            in_writer="$(token_in "$writer_dir")"
-            in_other="$(token_in "$other_dir")"
+            in_writer="$(token_in "$writer_dir" -f)"
+            in_other="$(token_in "$other_dir" -e)"
             after="$(login_status "$writer")"
             other_after="$(login_status "$other")"
             bash scripts/claude-docker compose exec -T "$writer" rm -f "$mount/$rel"

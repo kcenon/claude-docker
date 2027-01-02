@@ -64,8 +64,8 @@ scripts/claude-docker up --remove-orphans
 scripts/claude-docker agy
 ```
 
-PowerShell users can run `.\scripts\generate-compose.ps1` and
-`.\scripts\claude-docker.ps1 agy` instead.
+PowerShell users run the same four steps with `.\scripts\generate-compose.ps1`
+and `.\scripts\claude-docker.ps1` (`build`, `up --remove-orphans`, `agy`).
 
 The `build` step matters on an existing installation. The installer writes
 `IMAGE_TAG` into `.env`, and `up` reuses a local image that already has that
@@ -215,11 +215,11 @@ runtime with this checklist:
    naming, Compose generation, state creation, removal, and cleanup work
    automatically. The installers still include Claude-specific version/config
    prompts; add explicit handling when the new CLI uses a different contract.
-   They verify authentication with `<binary>` followed by the registry's
-   `authStatusArgs`, so set that field to the command that reports the login.
-   After an OAuth install they print the login command for the accounts:
-   `<binary>`, the registry's `extraRunArgs`, then `loginArgs`. Choose the form
-   of the login that needs no browser inside the container.
+   They verify authentication with `<binary>`, the registry's `extraRunArgs`,
+   then `authStatusArgs`, so set that field to the command that reports the
+   login. After an OAuth install they print the login command for the accounts
+   in the same form, with `loginArgs` last. Choose the form of the login that
+   needs no browser inside the container.
 
 5. **Add verification and documentation.** At minimum, add a Compose fixture,
    bash/PowerShell generator-equivalence coverage, attach-argv coverage, and Go
