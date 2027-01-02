@@ -383,11 +383,24 @@ agy_settings "a removed key removes the provider it selected" \
 agy_settings "a host provider without a key is removed" '{"a":1,"modelProvider":"gemini"}' - "" '{"a":1}'
 agy_settings "another provider without a key is kept" '{"modelProvider":"x"}' - "" '{"modelProvider":"x"}'
 
-# Invalid host input leaves the account file byte for byte, key or no key.
+# An invalid host file is skipped and the account's own file is used. Without
+# a key that is what removes the provider an earlier start selected; agy would
+# refuse to start with it.
 for bad in '{"a":' '' '[1]' '{} {}'; do
-    agy_settings "host file '$bad' leaves the account file alone" "$bad" '{ "b": 2 }' "$KEY" '={ "b": 2 }'
-    assert_contains "host file '$bad' is reported" "$(cat "$WORK/agy.log")" "not a JSON object"
+    agy_settings "host file '$bad' is skipped for the account file" \
+        "$bad" '{"b":2}' "$KEY" '{"b":2,"modelProvider":"gemini"}'
+    assert_contains "host file '$bad' is reported" "$(cat "$WORK/agy.log")" \
+        "$AGY_HOST/antigravity-cli/settings.json is not a JSON object"
+    agy_settings "host file '$bad' does not keep the provider of a removed key" \
+        "$bad" '{"b":2,"modelProvider":"gemini"}' "" '{"b":2}'
 done
+agy_settings "an invalid host file and no account file: an empty object" '[1]' - "" '{}'
+
+# With both invalid there is nothing to start from: the account file stays
+# byte for byte, and is named as well.
+agy_settings "an invalid account file is left alone" '[1]' '{ "b": ' "$KEY" '={ "b": '
+assert_contains "the invalid account file is reported" "$(cat "$WORK/agy.log")" \
+    "agy-case-$agy_case/.gemini/antigravity-cli/settings.json is not a JSON object"
 
 # The key is a credential: it selects a provider and must not be stored or shown.
 agy_settings "the provider is selected on the leak check's start" - - "$KEY" '{"modelProvider":"gemini"}'
@@ -409,12 +422,19 @@ agy_boot "$AGY_HOME"
 for f in GEMINI.md AGENTS.md antigravity-cli/keybindings.json; do
     assert_eq "$f is linked from the host" "$AGY_HOST/$f" "$(readlink "$AGY_DIR/$f")"
 done
-assert_eq "settings.json is a file, not a link into the read-only mount" "no" \
-    "$([[ -L "$AGY_DIR/antigravity-cli/settings.json" ]] && echo yes || echo no)"
+assert_eq "settings.json is a file, not a link into the read-only mount" "yes" \
+    "$([[ -f "$AGY_DIR/antigravity-cli/settings.json" && ! -L "$AGY_DIR/antigravity-cli/settings.json" ]] && echo yes || echo no)"
 assert_eq "the account's login token is not replaced by the host's" "account" \
     "$(cat "$AGY_DIR/antigravity-cli/antigravity-oauth-token")"
 assert_eq "both account directories are 0700" "700 700" \
     "$(mode_of "$AGY_DIR") $(mode_of "$AGY_DIR/antigravity-cli")"
+
+# An account that never logged in must not start with the host's login. The
+# linked GEMINI.md shows that this start did see the host directory.
+agy_boot "$WORK/agy-first"
+first_token="$WORK/agy-first/.gemini/antigravity-cli/antigravity-oauth-token"
+assert_eq "a first start does not bring in the host's login token" "linked absent" \
+    "$([[ -L "$WORK/agy-first/.gemini/GEMINI.md" ]] && echo linked || echo unlinked) $([[ -e "$first_token" || -L "$first_token" ]] && echo present || echo absent)"
 
 printf '{"a":2}' > "$AGY_HOST/antigravity-cli/settings.json"
 agy_boot "$AGY_HOME"

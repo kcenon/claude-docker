@@ -684,16 +684,22 @@ jobs:
           # No real login is possible here, but agy reports a missing token and
           # an unreadable one differently. Writing a line that is not a token
           # where the registry says the login lives therefore shows whether agy
-          # reads that file, and whether the other account sees it. Only the
-          # difference is asserted: the image installs the latest agy, whose
-          # wording may change.
+          # reads that file, and whether the other account sees it. Only
+          # differences are asserted: the image installs the latest agy, whose
+          # wording may change. Each account takes its turn as the writer, since
+          # one direction says nothing about the other account's own login.
           registry=tui/internal/config/runtimes.json
           rel="$(jq -er '.runtimes.agy.oauthCredentialFile' "$registry")"
           mount="$(jq -er '.runtimes.agy.containerConfigMount' "$registry")"
           state_dir="$(jq -er '.runtimes.agy.stateDir' "$registry")"
+          failed=0
+          error() { echo "::error::$1"; failed=1; }
 
+          # "<exit status>: <output>", so a change in either one is a difference.
           login_status() {
-            bash scripts/claude-docker compose exec -T "$1" agy login --status 2>&1 || true
+            local out rc=0
+            out="$(bash scripts/claude-docker compose exec -T "$1" agy login --status 2>&1)" || rc=$?
+            printf '%s: %s\n' "$rc" "$out"
           }
           # The host directory Docker bound to the account's config directory.
           # Asked of Docker rather than derived from HOME: the runner's own
@@ -702,47 +708,59 @@ jobs:
             docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$mount\"}}{{.Source}}{{end}}{{end}}" \
               "$(bash scripts/claude-docker compose ps -q "$1")"
           }
+          # token_in DIR -- sudo: the account directories are 0700 and owned by
+          # the container user.
+          token_in() {
+            if [[ -n "$1" ]] && sudo test -e "$1/$rel"; then echo yes; else echo no; fi
+          }
+
+          # check_writer WRITER WRITER_DIR OTHER OTHER_DIR
+          check_writer() {
+            local writer="$1" writer_dir="$2" other="$3" other_dir="$4"
+            local before other_before after other_after end other_end in_writer in_other
+            before="$(login_status "$writer")"
+            other_before="$(login_status "$other")"
+            bash scripts/claude-docker compose exec -T "$writer" \
+              sh -c 'printf "not a token\n" > "$1"' _ "$mount/$rel"
+            # Looked up before agy runs again, so that this is about the mount
+            # and not about what agy does with a file it cannot read.
+            in_writer="$(token_in "$writer_dir")"
+            in_other="$(token_in "$other_dir")"
+            after="$(login_status "$writer")"
+            other_after="$(login_status "$other")"
+            bash scripts/claude-docker compose exec -T "$writer" rm -f "$mount/$rel"
+            end="$(login_status "$writer")"
+            other_end="$(login_status "$other")"
+
+            printf '%s\n' "--- token written in $writer" \
+              "$writer before:  $before" "$writer after:   $after" "$writer removed: $end" \
+              "$other before:  $other_before" "$other after:   $other_after" "$other removed: $other_end" \
+              "token file on the host: $writer=$in_writer $other=$in_other"
+            if [[ "$after" == "$before" ]]; then
+              error "$writer: agy does not read $mount/$rel, so it keeps the login somewhere else and recreating the container would lose it"
+            fi
+            if [[ "$other_after" != "$other_before" ]]; then
+              error "a token written in $writer changed the login state of $other, so the accounts share one login"
+            fi
+            if [[ "$in_writer" != yes ]]; then
+              error "the token written in $writer is not in its state directory on the host, so the login would not survive the container"
+            fi
+            if [[ "$in_other" != no ]]; then
+              error "the token written in $writer also appeared in the state directory of $other, so the accounts share one login"
+            fi
+            if [[ "$end" != "$before" || "$other_end" != "$other_before" ]]; then
+              error "removing the token written in $writer did not restore the login state of both accounts, so the login is also kept somewhere else"
+            fi
+          }
+
           src_a="$(host_dir agy-a)"
           src_b="$(host_dir agy-b)"
-
-          a_before="$(login_status agy-a)"
-          b_before="$(login_status agy-b)"
-          bash scripts/claude-docker compose exec -T agy-a \
-            sh -c 'printf "not a token\n" > "$1"' _ "$mount/$rel"
-          # Looked up before agy runs again, so that this is about the mount
-          # and not about what agy does with a file it cannot read.
-          # sudo: the account directories are 0700 and owned by the container user.
-          in_a=no; if [[ -n "$src_a" ]] && sudo test -f "$src_a/$rel"; then in_a=yes; fi
-          in_b=no; if [[ -n "$src_b" ]] && sudo test -e "$src_b/$rel"; then in_b=yes; fi
-          a_after="$(login_status agy-a)"
-          b_after="$(login_status agy-b)"
-          bash scripts/claude-docker compose exec -T agy-a rm -f "$mount/$rel"
-
-          printf '%s\n' "agy-a before: $a_before" "agy-a after:  $a_after" \
-                        "agy-b before: $b_before" "agy-b after:  $b_after" \
-                        "host directory of agy-a: $src_a" "host directory of agy-b: $src_b" \
-                        "token file on the host: account-a=$in_a account-b=$in_b"
-          failed=0
+          printf '%s\n' "host directory of agy-a: $src_a" "host directory of agy-b: $src_b"
           if [[ "$src_a" != */"$state_dir"/account-a || "$src_b" != */"$state_dir"/account-b ]]; then
-            echo "::error::$mount is not bound to each account's own $state_dir/account-<letter> directory, so a login would not survive the container or would be shared"
-            failed=1
+            error "$mount is not bound to each account's own $state_dir/account-<letter> directory, so a login would not survive the container or would be shared"
           fi
-          if [[ "$a_after" == "$a_before" ]]; then
-            echo "::error::agy does not read $mount/$rel, so it keeps the login somewhere else and recreating the container would lose it"
-            failed=1
-          fi
-          if [[ "$b_after" != "$b_before" ]]; then
-            echo "::error::a token written in agy-a changed the login state of agy-b, so the accounts share one login"
-            failed=1
-          fi
-          if [[ "$in_a" != yes ]]; then
-            echo "::error::the token is not in account-a's state directory on the host, so the login would not survive the container"
-            failed=1
-          fi
-          if [[ "$in_b" != no ]]; then
-            echo "::error::the token also appeared in account-b's state directory, so the accounts share one login"
-            failed=1
-          fi
+          check_writer agy-a "$src_a" agy-b "$src_b"
+          check_writer agy-b "$src_b" agy-a "$src_a"
           exit "$failed"
       - name: "Authenticated round-trip when a key is available (AC3 #2)"
         env:

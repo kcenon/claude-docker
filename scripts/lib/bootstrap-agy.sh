@@ -35,19 +35,27 @@ _agy_json_object() {
 # when modelProvider is "gemini", and refuses to start when modelProvider is
 # "gemini" without a key. Accounts sharing one host file can differ in whether
 # they have a key, and the host mount is read-only anyway.
+#
+# A host file that is not a JSON object is skipped rather than ending the
+# function: the account's own file may still select "gemini" from a start that
+# had a key, and agy would refuse to start once the key is gone.
 _agy_write_settings() {
     local host_file="$1" account_file="$2"
     local base=/dev/null temp
 
     if [ -f "$host_file" ]; then
-        base="$host_file"
-    elif [ -f "$account_file" ]; then
-        base="$account_file"
+        if _agy_json_object "$host_file"; then
+            base="$host_file"
+        else
+            echo "[entrypoint] WARNING: $host_file is not a JSON object; ignoring it" >&2
+        fi
     fi
-
-    if [ "$base" != /dev/null ] && ! _agy_json_object "$base"; then
-        echo "[entrypoint] WARNING: $base is not a JSON object; leaving the account's Antigravity settings unchanged" >&2
-        return 0
+    if [ "$base" = /dev/null ] && [ -f "$account_file" ]; then
+        if ! _agy_json_object "$account_file"; then
+            echo "[entrypoint] WARNING: $account_file is not a JSON object; leaving it unchanged" >&2
+            return 0
+        fi
+        base="$account_file"
     fi
 
     # Written beside the target and renamed, so a failure cannot truncate the

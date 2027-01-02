@@ -1033,9 +1033,15 @@ function Invoke-Verification {
     }
 
     # Check auth status (Path A: OAuth login required; Path B: API key validates).
-    # The subcommand differs per CLI, so it is a registry field (authStatusArgs),
-    # split on whitespace like extraRunArgs.
-    $authStatusArgs = @((Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'authStatusArgs') -split '\s+')
+    # The subcommand differs per CLI, so it is a registry field (authStatusArgs).
+    # extraRunArgs comes first, as in the wrapper: it decides where the CLI
+    # looks for the login.
+    $authStatusArgs = @()
+    $extraRunArgs = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'extraRunArgs'
+    if (-not [string]::IsNullOrWhiteSpace($extraRunArgs)) {
+        $authStatusArgs += ($extraRunArgs -split '\s+')
+    }
+    $authStatusArgs += ((Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'authStatusArgs') -split '\s+')
     $null = Invoke-Compose -ProjectRoot $ProjectRoot -ComposeArgs (@('exec', '-T', $primarySvc, $runtimeBinary) + $authStatusArgs) 2>$null
     if ($LASTEXITCODE -eq 0) {
         Write-LogSuccess 'Authentication verified'
@@ -1079,12 +1085,18 @@ function Write-LoginCommand {
     install.sh.
     .DESCRIPTION
     They go through exec because the runtime subcommands accept a service but
-    no CLI arguments. Past three accounts the pattern is clear and the list
-    would bury the rest.
+    no CLI arguments. That also means extraRunArgs must be spelled out here:
+    without it a host config linked into the account could send the login to a
+    store outside the account directory. Past three accounts the pattern is
+    clear and the list would bury the rest.
     #>
     $servicePrefix = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'servicePrefix'
     $binary = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'binary'
     $loginArgs = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'loginArgs'
+    $extraRunArgs = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'extraRunArgs'
+    if (-not [string]::IsNullOrWhiteSpace($extraRunArgs)) {
+        $loginArgs = "$extraRunArgs $loginArgs"
+    }
     $shown = [Math]::Min([int]$Script:NumAccounts, 3)
 
     for ($i = 1; $i -le $shown; $i++) {
@@ -1128,9 +1140,11 @@ function Show-Summary {
     Write-Host "  # Start $startName" -ForegroundColor Cyan
     Write-Host "  .\scripts\claude-docker.ps1 $($Script:Runtime)"
     Write-Host ''
-    Write-Host '  # Start second account (separate terminal)' -ForegroundColor Cyan
-    Write-Host "  .\scripts\claude-docker.ps1 $($Script:Runtime) ${startPrefix}-b"
-    Write-Host ''
+    if ([int]$Script:NumAccounts -gt 1) {
+        Write-Host '  # Start second account (separate terminal)' -ForegroundColor Cyan
+        Write-Host "  .\scripts\claude-docker.ps1 $($Script:Runtime) ${startPrefix}-b"
+        Write-Host ''
+    }
     Write-Host '  # Container management' -ForegroundColor Cyan
     Write-Host '  .\scripts\claude-docker.ps1 ps       ' -NoNewline; Write-Host '# status' -ForegroundColor DarkGray
     Write-Host '  .\scripts\claude-docker.ps1 logs     ' -NoNewline; Write-Host '# follow logs' -ForegroundColor DarkGray

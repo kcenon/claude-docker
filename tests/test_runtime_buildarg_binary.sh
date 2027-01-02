@@ -190,7 +190,8 @@ run_installer_step() {
         RUNTIME="$1" NUM_ACCOUNTS="${3:-1}" AUTH_PATH="${4:-A}"
         # shellcheck disable=SC2034 # reason: read by the sourced installer step
         build_compose_cmd() { COMPOSE_CMD=(record_compose); }
-        record_compose() { printf '%s\n' "$*" >> "$WORK/compose.log"; printf 'x-a\n%s-a\n' "$RUNTIME"; }
+        # One <...> per argument, so that arguments joined into one are visible.
+        record_compose() { { printf '<%s>' "$@"; echo; } >> "$WORK/compose.log"; printf 'x-a\n%s-a\n' "$RUNTIME"; }
         "$2"
     ) > "$WORK/installer.log" 2>&1
 }
@@ -199,7 +200,9 @@ for entry in "claude|.claude-state|.credentials.json" "codex|.codex-state|auth.j
              "agy|.agy-state|antigravity-cli/antigravity-oauth-token"; do
     IFS='|' read -r rt state credential <<< "$entry"
     account="$WORK/home/$state/account-a"
-    mkdir -p "$(dirname "$account/$credential")"
+    # A directory with the same suffix would be unusable with mode 600.
+    mkdir -p "$(dirname "$account/$credential")" "$account/old/$credential"
+    chmod 755 "$account/old/$credential"
     printf 'token\n' > "$account/$credential"
     printf 'other\n' > "$account/unrelated"
     chmod 644 "$account/$credential" "$account/unrelated"
@@ -207,11 +210,11 @@ for entry in "claude|.claude-state|.credentials.json" "codex|.codex-state|auth.j
         fail "$rt create_state_dirs" "$(tail -3 "$WORK/installer.log")"
         continue
     fi
-    modes="$(mode_of "$account/$credential") $(mode_of "$account/unrelated")"
-    if [ "$modes" = "600 644" ]; then
+    modes="$(mode_of "$account/$credential") $(mode_of "$account/unrelated") $(mode_of "$account/old/$credential")"
+    if [ "$modes" = "600 644 755" ]; then
         pass "$rt $credential is hardened to 600 and nothing else is"
     else
-        fail "$rt credential hardening" "credential and unrelated file modes: $modes, want 600 644"
+        fail "$rt credential hardening" "credential, unrelated file and directory modes: $modes, want 600 644 755"
     fi
 done
 
@@ -220,11 +223,15 @@ echo ""
 echo "=== the installer asks each CLI for its login state ==="
 # ---------------------------------------------------------------------------
 
-for entry in "claude|auth status" "codex|login status" "agy|login --status"; do
+# codex names its credential store first, as the wrapper does: a config.toml
+# linked from the host could otherwise point it away from the account.
+for entry in "claude|<auth><status>" \
+             'codex|<-c><cli_auth_credentials_store="file"><login><status>' \
+             "agy|<login><--status>"; do
     IFS='|' read -r rt want <<< "$entry"
     : > "$WORK/compose.log"
     run_installer_step "$rt" run_verification || true
-    if grep -qxF "exec -T $rt-a $rt $want" "$WORK/compose.log"; then
+    if grep -qxF "<exec><-T><$rt-a><$rt>$want" "$WORK/compose.log"; then
         pass "$rt login check -> $rt $want"
     else
         fail "$rt login check" "no '$rt $want' in: $(tr '\n' ';' < "$WORK/compose.log")"
@@ -234,10 +241,12 @@ done
 # The PowerShell half is checked as text: most development hosts have no pwsh.
 if grep -q "'auth', 'status'" "$PROJECT_ROOT/scripts/install.ps1"; then
     fail "install.ps1 spells a login check by hand" "it must come from authStatusArgs"
-elif grep -q "Field 'authStatusArgs'" "$PROJECT_ROOT/scripts/install.ps1"; then
+elif sed -n '/^function Invoke-Verification/,/^}/p' "$PROJECT_ROOT/scripts/install.ps1" |
+     grep -oE "^ *\\\$extraRunArgs = .*'extraRunArgs'|authStatusArgs \+= .*(extraRunArgs|'authStatusArgs')" |
+     grep -oE "[a-zA-Z]+'?$" | tr '\n' ' ' | grep -qxF "extraRunArgs' extraRunArgs authStatusArgs' "; then
     pass "install.ps1 resolves the login check from the registry"
 else
-    fail "install.ps1 has no login check" "expected a lookup of authStatusArgs"
+    fail "install.ps1 has no login check" "expected extraRunArgs, then authStatusArgs, to be appended"
 fi
 
 # ---------------------------------------------------------------------------
@@ -254,7 +263,9 @@ login_commands() {
     sed $'s/\033\\[[0-9;]*m//g' "$WORK/installer.log" | grep 'claude-docker exec' | sed 's/^ *//' || true
 }
 
-for entry in "claude|auth login" "codex|login --device-auth" "agy|login --no-browser"; do
+for entry in "claude|auth login" \
+             'codex|-c cli_auth_credentials_store="file" login --device-auth' \
+             "agy|login --no-browser"; do
     IFS='|' read -r rt want <<< "$entry"
     expected="$(printf 'scripts/claude-docker exec %s-%s %s\n' "$rt" a "$rt $want" "$rt" b "$rt $want")"
     got="$(login_commands "$rt" 2 A)"
@@ -277,6 +288,13 @@ for entry in "claude|auth login" "codex|login --device-auth" "agy|login --no-bro
     fi
 done
 
+got="$(login_commands agy 1 A)"
+if [ "$got" = "scripts/claude-docker exec agy-a agy login --no-browser" ] &&
+   ! grep -qE 'second account|agy-b' "$WORK/installer.log"; then
+    pass "one account shows one login command and no second account"
+else
+    fail "one account" "$(grep -E 'second account|agy-b' "$WORK/installer.log" | tr '\n' ';') login: $got"
+fi
 got="$(login_commands agy 5 A | wc -l | tr -d ' ')"
 if [ "$got" = 3 ] && grep -q 'remaining accounts, up to agy-e' "$WORK/installer.log"; then
     pass "five accounts show three commands and name the last account"
@@ -328,13 +346,18 @@ done
 
 login_ps1="$(sed -n '/^function Write-LoginCommand/,/^}/p' "$PROJECT_ROOT/scripts/install.ps1")"
 summary_ps1="$(sed -n '/^function Show-Summary/,/^}/p' "$PROJECT_ROOT/scripts/install.ps1")"
-for field in servicePrefix binary loginArgs; do
+for field in servicePrefix binary extraRunArgs loginArgs; do
     if printf '%s' "$login_ps1" | grep -q "Field '$field'"; then
         pass "install.ps1 login commands read $field from the registry"
     else
         fail "install.ps1 login commands" "no lookup of $field"
     fi
 done
+if printf '%s' "$login_ps1" | grep -qF '$loginArgs = "$extraRunArgs $loginArgs"'; then
+    pass "install.ps1 login commands put extraRunArgs before loginArgs"
+else
+    fail "install.ps1 login commands" "extraRunArgs is not placed before loginArgs"
+fi
 # The wrapper's own name is the only "claude" these lines may contain.
 hits="$(printf '%s\n' "$login_ps1" | sed 's/claude-docker//g' | grep -i claude || true)"
 if [ -z "$hits" ] && printf '%s' "$summary_ps1" | grep -q '^ *Write-LoginCommand' &&
@@ -349,6 +372,13 @@ elif printf '%s' "$summary_ps1" | grep -qF 'claude-docker.ps1 $($Script:Runtime)
     pass "install.ps1 start commands use the selected runtime and its prefix"
 else
     fail "install.ps1 start commands" "expected the runtime and its service prefix in the second-account line"
+fi
+
+if printf '%s\n' "$summary_ps1" | tr -d '\r' | grep -F -A 4 'if ([int]$Script:NumAccounts -gt 1) {' |
+   sed '/^    }$/q' | grep -c -e 'second account' -e '{startPrefix}-b' | grep -qx 2; then
+    pass "install.ps1 shows the second account only when there is one"
+else
+    fail "install.ps1 second account" "its two lines are not inside the NumAccounts check"
 fi
 
 # ---------------------------------------------------------------------------

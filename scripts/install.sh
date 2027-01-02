@@ -943,11 +943,12 @@ create_state_dirs() {
     # account state dir; the registry's credentialFiles field is relative to
     # it). -path rather than -name: the field may contain a directory
     # (antigravity-cli/...), which -name can never match. For a bare filename
-    # the two select the same files.
+    # the two select the same files. -type f because 600 on a directory that
+    # happens to match would make it unusable.
     local cred_file
     cred_file=$(runtime_field "$RUNTIME" "credentialFiles")
     local cred_files
-    cred_files=$(find "$HOME/$state_dir" -path "*${cred_file}" 2>/dev/null || true)
+    cred_files=$(find "$HOME/$state_dir" -type f -path "*${cred_file}" 2>/dev/null || true)
     if [[ -n "$cred_files" ]]; then
         while IFS= read -r cfile; do
             chmod 600 "$cfile"
@@ -1258,9 +1259,10 @@ run_verification() {
     fi
 
     # Check auth status. The subcommand differs per CLI, so it is a registry
-    # field (authStatusArgs), word-split here like extraRunArgs.
+    # field (authStatusArgs). extraRunArgs comes first, as in the wrapper's
+    # cmd_agent: it decides where the CLI looks for the login.
     local auth_status_args=()
-    read -ra auth_status_args <<< "$(runtime_field "$RUNTIME" "authStatusArgs")"
+    read -ra auth_status_args <<< "$(runtime_field "$RUNTIME" "extraRunArgs") $(runtime_field "$RUNTIME" "authStatusArgs")"
     # bash 3.2 treats an empty array as unset under nounset.
     if "${COMPOSE_CMD[@]}" exec -T "$primary_svc" "$runtime_binary" ${auth_status_args[@]+"${auth_status_args[@]}"} 2>/dev/null; then
         log_success "Authentication verified"
@@ -1299,17 +1301,21 @@ run_verification() {
 # print_login_commands
 # One login command per account. They go through `exec` because the runtime
 # subcommands (`claude-docker claude`) accept a service but no CLI arguments.
+# That also means extraRunArgs must be spelled out here: cmd_agent adds it only
+# for the runtime subcommands, and without it a host config linked into the
+# account could send the login to a store outside the account directory.
 # Past three accounts the pattern is clear and the list would bury the rest.
 print_login_commands() {
-    local service_prefix binary login_args i letter shown="$NUM_ACCOUNTS"
+    local service_prefix binary extra_run_args login_args i letter shown="$NUM_ACCOUNTS"
     service_prefix=$(runtime_field "$RUNTIME" "servicePrefix")
     binary=$(runtime_field "$RUNTIME" "binary")
+    extra_run_args=$(runtime_field "$RUNTIME" "extraRunArgs")
     login_args=$(runtime_field "$RUNTIME" "loginArgs")
     (( shown > 3 )) && shown=3
 
     for i in $(seq 1 "$shown"); do
         letter=$(index_to_letter "$i")
-        echo -e "${DIM}  scripts/claude-docker exec ${service_prefix}-${letter} ${binary} ${login_args}${NC}"
+        echo -e "${DIM}  scripts/claude-docker exec ${service_prefix}-${letter} ${binary} ${extra_run_args:+${extra_run_args} }${login_args}${NC}"
     done
     if (( NUM_ACCOUNTS > shown )); then
         echo -e "${DIM}  (Same command for the remaining accounts, up to ${service_prefix}-$(index_to_letter "$NUM_ACCOUNTS"))${NC}"
@@ -1350,10 +1356,12 @@ print_summary() {
     echo -e "  scripts/claude-docker ${RUNTIME}"
     echo ""
 
-    echo -e "  ${CYAN}# Start second account (separate terminal)${NC}"
-    echo -e "  scripts/claude-docker ${RUNTIME} $(runtime_field "$RUNTIME" "servicePrefix")-b"
+    if (( NUM_ACCOUNTS > 1 )); then
+        echo -e "  ${CYAN}# Start second account (separate terminal)${NC}"
+        echo -e "  scripts/claude-docker ${RUNTIME} $(runtime_field "$RUNTIME" "servicePrefix")-b"
+        echo ""
+    fi
 
-    echo ""
     echo -e "  ${CYAN}# Container management${NC}"
     echo -e "  scripts/claude-docker ps       ${DIM}# status${NC}"
     echo -e "  scripts/claude-docker logs     ${DIM}# follow logs${NC}"
