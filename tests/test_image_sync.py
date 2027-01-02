@@ -77,8 +77,20 @@ class ImageSyncTests(unittest.TestCase):
         self.assertEqual(sync.next_version("2026.10.11", today), "2026.11.08")
         self.assertEqual(sync.next_version("2026.11.08", today), "2026.11.08.1")
         self.assertEqual(sync.next_version("2026.11.08.1", today), "2026.11.08.2")
-        with self.assertRaises(ValueError):
-            sync.next_version("2026.11.09", today)
+
+    def test_a_version_dated_one_day_ahead_keeps_its_day(self):
+        # The scheduled runner's clock is UTC. A bump made east of it carries
+        # the next calendar day and must not block updates until UTC midnight.
+        today = date(2026, 11, 8)
+        self.assertEqual(sync.next_version("2026.11.09", today), "2026.11.09.1")
+        self.assertEqual(sync.next_version("2026.11.09.2", today), "2026.11.09.3")
+        # The day ahead is a calendar day, also across a month and a year.
+        self.assertEqual(sync.next_version("2027.01.01", date(2026, 12, 31)), "2027.01.01.1")
+        # Once the runner reaches that day the same sequence continues.
+        self.assertEqual(sync.next_version("2026.11.09.1", date(2026, 11, 9)), "2026.11.09.2")
+        for previous in ("2026.11.10", "2026.12.08", "2027.11.08"):
+            with self.assertRaisesRegex(ValueError, "in the future"):
+                sync.next_version(previous, today)
 
     @unittest.skipIf(os.name == "nt", "The scheduled synchronizer runs on Linux")
     def test_real_generators_and_lints_accept_a_synchronized_update(self):
