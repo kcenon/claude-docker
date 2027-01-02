@@ -287,13 +287,14 @@ function Get-Configuration {
         $Script:Runtime = $runtimes[0]
     }
     Write-LogInfo "Agent runtime: $($Script:Runtime)"
+    $Script:RuntimeDisplayName = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'displayName'
 
     # Auth Path
     $authChoice = Read-Selection `
         -Question 'Which authentication method will you use?' `
         -Options @(
-            'OAuth - Claude.ai Pro/Max/Team subscription (browser login inside container)',
-            'API key - Anthropic Console account (paste key)'
+            "OAuth - $($Script:RuntimeDisplayName) subscription or account login (browser login inside container)",
+            "API key - $($Script:RuntimeDisplayName) API key (paste key)"
         )
     $Script:AuthPath = if ($authChoice -like 'OAuth*') { 'A' } else { 'B' }
     $label = if ($Script:AuthPath -eq 'A') { 'OAuth' } else { 'API key' }
@@ -339,7 +340,6 @@ function Get-Configuration {
     # image instead. The variable name comes from the registry now, the same
     # way generate-compose.ps1 resolves it.
     $Script:RuntimeBuildArg = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'buildArg'
-    $Script:RuntimeDisplayName = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'displayName'
     if ($Script:Runtime -eq 'agy') {
         # Its installer has no version selector, so the Dockerfile can only
         # compare the answer with what was installed.
@@ -841,7 +841,8 @@ function Invoke-AuthSetup {
 
     Write-LogInfo 'Path A: OAuth will be configured inside containers after startup'
     Write-LogInfo 'Each container stores credentials in its bind-mounted state directory'
-    Write-LogInfo 'You will authenticate when running claude for the first time in each container'
+    Write-LogInfo 'Logins are separate per container, so each one can use a different account'
+    Write-LogInfo 'The login command for each account is shown in the final summary'
     Write-LogSuccess 'Authentication will be handled after container startup'
 }
 
@@ -1071,6 +1072,31 @@ function Invoke-Verification {
 
 # --- Summary ------------------------------------------------------------------
 
+function Write-LoginCommand {
+    <#
+    .SYNOPSIS
+    Print one login command per account. Mirrors print_login_commands in
+    install.sh.
+    .DESCRIPTION
+    They go through exec because the runtime subcommands accept a service but
+    no CLI arguments. Past three accounts the pattern is clear and the list
+    would bury the rest.
+    #>
+    $servicePrefix = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'servicePrefix'
+    $binary = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'binary'
+    $loginArgs = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $Script:Runtime -Field 'loginArgs'
+    $shown = [Math]::Min([int]$Script:NumAccounts, 3)
+
+    for ($i = 1; $i -le $shown; $i++) {
+        $letter = Get-AccountLetter -Index $i
+        Write-Host "  .\scripts\claude-docker.ps1 exec ${servicePrefix}-${letter} ${binary} ${loginArgs}" -ForegroundColor DarkGray
+    }
+    if ($Script:NumAccounts -gt $shown) {
+        $last = Get-AccountLetter -Index $Script:NumAccounts
+        Write-Host "  (Same command for the remaining accounts, up to ${servicePrefix}-${last})" -ForegroundColor DarkGray
+    }
+}
+
 function Show-Summary {
     Write-Host ''
     Write-Host '============================================' -ForegroundColor Green
@@ -1112,9 +1138,9 @@ function Show-Summary {
     Write-Host ''
 
     if ($Script:AuthPath -eq 'A') {
-        Write-Host '  First run? Authenticate inside the container:' -ForegroundColor DarkGray
-        Write-Host '  .\scripts\claude-docker.ps1 claude' -ForegroundColor DarkGray
-        Write-Host '  (Follow the OAuth prompt - credentials persist in bind-mounted state dir)' -ForegroundColor DarkGray
+        Write-Host '  First run? Log in once per container; each can use a different account:' -ForegroundColor DarkGray
+        Write-LoginCommand
+        Write-Host "  (Follow the login prompt - credentials persist in that account's state dir)" -ForegroundColor DarkGray
         Write-Host ''
     }
 

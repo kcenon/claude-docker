@@ -580,13 +580,14 @@ collect_configuration() {
         RUNTIME="${runtimes[0]}"
     fi
     log_info "Agent runtime: $RUNTIME"
+    RUNTIME_DISPLAY_NAME=$(runtime_field "$RUNTIME" displayName)
 
     # Auth Path
     local auth_choice
     auth_choice=$(prompt_select \
         "Which authentication method will you use?" \
-        "OAuth — Claude.ai Pro/Max/Team subscription (browser login inside container)" \
-        "API key — Anthropic Console account (paste key)")
+        "OAuth — $RUNTIME_DISPLAY_NAME subscription or account login (browser login inside container)" \
+        "API key — $RUNTIME_DISPLAY_NAME API key (paste key)")
     [[ "$auth_choice" == OAuth* ]] && AUTH_PATH="A" || AUTH_PATH="B"
     log_info "Authentication method: $([[ "$AUTH_PATH" == "A" ]] && echo OAuth || echo 'API key')"
 
@@ -634,7 +635,6 @@ collect_configuration() {
     # image instead. The variable name comes from the registry now, the same
     # way generate-compose.sh resolves it.
     RUNTIME_BUILD_ARG=$(runtime_field "$RUNTIME" buildArg)
-    RUNTIME_DISPLAY_NAME=$(runtime_field "$RUNTIME" displayName)
     if [[ "$RUNTIME" == "agy" ]]; then
         # Its installer has no version selector, so the Dockerfile can only
         # compare the answer with what was installed.
@@ -1051,7 +1051,8 @@ run_authentication() {
     # ensuring persistence across restarts.
     log_info "Path A: OAuth will be configured inside containers after startup"
     log_info "Each container stores credentials in its bind-mounted state directory"
-    log_info "You will authenticate when running 'claude' for the first time in each container"
+    log_info "Logins are separate per container, so each one can use a different account"
+    log_info "The login command for each account is shown in the final summary"
     log_success "Authentication will be handled after container startup"
 }
 
@@ -1295,6 +1296,26 @@ run_verification() {
 
 # --- Summary ------------------------------------------------------------------
 
+# print_login_commands
+# One login command per account. They go through `exec` because the runtime
+# subcommands (`claude-docker claude`) accept a service but no CLI arguments.
+# Past three accounts the pattern is clear and the list would bury the rest.
+print_login_commands() {
+    local service_prefix binary login_args i letter shown="$NUM_ACCOUNTS"
+    service_prefix=$(runtime_field "$RUNTIME" "servicePrefix")
+    binary=$(runtime_field "$RUNTIME" "binary")
+    login_args=$(runtime_field "$RUNTIME" "loginArgs")
+    (( shown > 3 )) && shown=3
+
+    for i in $(seq 1 "$shown"); do
+        letter=$(index_to_letter "$i")
+        echo -e "${DIM}  scripts/claude-docker exec ${service_prefix}-${letter} ${binary} ${login_args}${NC}"
+    done
+    if (( NUM_ACCOUNTS > shown )); then
+        echo -e "${DIM}  (Same command for the remaining accounts, up to ${service_prefix}-$(index_to_letter "$NUM_ACCOUNTS"))${NC}"
+    fi
+}
+
 print_summary() {
     # build_compose_cmd is called for parity with other entry points even
     # though the summary prints only scripts/claude-docker wrapper commands.
@@ -1342,9 +1363,9 @@ print_summary() {
     echo ""
 
     if [[ "$AUTH_PATH" == "A" ]]; then
-        echo -e "${DIM}  First run? Authenticate inside the container:${NC}"
-        echo -e "${DIM}  scripts/claude-docker claude${NC}"
-        echo -e "${DIM}  (Follow the OAuth prompt — credentials persist in bind-mounted state dir)${NC}"
+        echo -e "${DIM}  First run? Log in once per container; each can use a different account:${NC}"
+        print_login_commands
+        echo -e "${DIM}  (Follow the login prompt — credentials persist in that account's state dir)${NC}"
     fi
 
     echo ""

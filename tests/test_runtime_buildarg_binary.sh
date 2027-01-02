@@ -179,14 +179,15 @@ echo "=== the installer hardens the registry's credential path ==="
 
 mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
-# run_installer_step RUNTIME COMMAND -- source the installer and run one step.
+# run_installer_step RUNTIME COMMAND [NUM_ACCOUNTS] [AUTH_PATH] -- source the
+# installer and run one step.
 run_installer_step() {
     (
         export CLAUDE_DOCKER_INSTALL_LIBRARY_ONLY=1 HOME="$WORK/home"
         # shellcheck source=../scripts/install.sh
         . "$PROJECT_ROOT/scripts/install.sh"
         # shellcheck disable=SC2034
-        RUNTIME="$1" NUM_ACCOUNTS=1
+        RUNTIME="$1" NUM_ACCOUNTS="${3:-1}" AUTH_PATH="${4:-A}"
         # shellcheck disable=SC2034 # reason: read by the sourced installer step
         build_compose_cmd() { COMPOSE_CMD=(record_compose); }
         record_compose() { printf '%s\n' "$*" >> "$WORK/compose.log"; printf 'x-a\n%s-a\n' "$RUNTIME"; }
@@ -219,7 +220,7 @@ echo ""
 echo "=== the installer asks each CLI for its login state ==="
 # ---------------------------------------------------------------------------
 
-for entry in "claude|auth status" "codex|auth status" "agy|login --status"; do
+for entry in "claude|auth status" "codex|login status" "agy|login --status"; do
     IFS='|' read -r rt want <<< "$entry"
     : > "$WORK/compose.log"
     run_installer_step "$rt" run_verification || true
@@ -230,13 +231,105 @@ for entry in "claude|auth status" "codex|auth status" "agy|login --status"; do
     fi
 done
 
-# install.ps1 cannot be sourced, so its half is checked as text.
+# The PowerShell half is checked as text: most development hosts have no pwsh.
 if grep -q "'auth', 'status'" "$PROJECT_ROOT/scripts/install.ps1"; then
     fail "install.ps1 spells a login check by hand" "it must come from authStatusArgs"
 elif grep -q "Field 'authStatusArgs'" "$PROJECT_ROOT/scripts/install.ps1"; then
     pass "install.ps1 resolves the login check from the registry"
 else
     fail "install.ps1 has no login check" "expected a lookup of authStatusArgs"
+fi
+
+# ---------------------------------------------------------------------------
+echo ""
+echo "=== the installer shows each account's own login command ==="
+# ---------------------------------------------------------------------------
+#
+# Spelled out for the same reason as the credential paths: a wrong registry
+# value would otherwise agree with itself.
+
+# login_commands RUNTIME NUM_ACCOUNTS AUTH_PATH -- exec commands in the summary.
+login_commands() {
+    run_installer_step "$1" print_summary "$2" "$3" || echo "print_summary failed"
+    sed $'s/\033\\[[0-9;]*m//g' "$WORK/installer.log" | grep 'claude-docker exec' | sed 's/^ *//' || true
+}
+
+for entry in "claude|auth login" "codex|login --device-auth" "agy|login --no-browser"; do
+    IFS='|' read -r rt want <<< "$entry"
+    expected="$(printf 'scripts/claude-docker exec %s-%s %s\n' "$rt" a "$rt $want" "$rt" b "$rt $want")"
+    got="$(login_commands "$rt" 2 A)"
+    if [ "$got" = "$expected" ]; then
+        pass "$rt summary logs in to both accounts with '$rt $want'"
+    else
+        fail "$rt login commands" "got: $(printf '%s' "$got" | tr '\n' ';')"
+    fi
+done
+
+got="$(login_commands agy 5 A | wc -l | tr -d ' ')"
+if [ "$got" = 3 ] && grep -q 'remaining accounts, up to agy-e' "$WORK/installer.log"; then
+    pass "five accounts show three commands and name the last account"
+else
+    fail "five accounts" "$got command(s): $(grep -c 'remaining accounts' "$WORK/installer.log") remainder line(s)"
+fi
+got="$(login_commands agy 3 A | wc -l | tr -d ' ')"
+if [ "$got" = 3 ] && ! grep -q 'remaining accounts' "$WORK/installer.log"; then
+    pass "three accounts show three commands and no remainder"
+else
+    fail "three accounts" "$got command(s), or a remainder line for no account"
+fi
+got="$(login_commands agy 2 B)"
+if [ -z "$got" ] && grep -q 'Setup Complete' "$WORK/installer.log"; then
+    pass "the API key path shows no login command"
+else
+    fail "the API key path" "got: $got"
+fi
+
+# The name must be resolved before the question is asked, and the answer must
+# still map to the right path.
+configure() {
+    prompt_select() {
+        case "$1" in
+            *runtime*) printf '%s\n' "$RUNTIME" ;;
+            *authentication*) printf '%s\n' "$2" "$3" > "$WORK/auth-options"; printf '%s\n' "$3" ;;
+            *) printf '%s\n' "$2" ;;
+        esac
+    }
+    prompt_input() { printf '%s\n' "${2:-}"; }
+    prompt_secret() { printf 'placeholder\n'; }
+    prompt_account_count() { :; }
+    measure_io_latency() { printf '0\n'; }
+    collect_configuration
+    printf '%s\n' "$AUTH_PATH" >> "$WORK/auth-options"
+}
+for entry in "claude|Claude Code" "codex|Codex CLI" "agy|Antigravity CLI"; do
+    IFS='|' read -r rt name <<< "$entry"
+    rm -f "$WORK/auth-options"
+    run_installer_step "$rt" configure || true
+    if [ "$(grep -c " $name " "$WORK/auth-options" 2>/dev/null)" = 2 ] &&
+       ! grep -qE 'Claude\.ai|Anthropic' "$WORK/auth-options" &&
+       [ "$(tail -1 "$WORK/auth-options")" = B ]; then
+        pass "$rt authentication choices name $name"
+    else
+        fail "$rt authentication choices" "$(tr '\n' ';' < "$WORK/auth-options" 2>/dev/null || tail -3 "$WORK/installer.log")"
+    fi
+done
+
+login_ps1="$(sed -n '/^function Write-LoginCommand/,/^}/p' "$PROJECT_ROOT/scripts/install.ps1")"
+summary_ps1="$(sed -n '/^function Show-Summary/,/^}/p' "$PROJECT_ROOT/scripts/install.ps1")"
+for field in servicePrefix binary loginArgs; do
+    if printf '%s' "$login_ps1" | grep -q "Field '$field'"; then
+        pass "install.ps1 login commands read $field from the registry"
+    else
+        fail "install.ps1 login commands" "no lookup of $field"
+    fi
+done
+# The wrapper's own name is the only "claude" these lines may contain.
+hits="$(printf '%s\n' "$login_ps1" | sed 's/claude-docker//g' | grep -i claude || true)"
+if [ -z "$hits" ] && printf '%s' "$summary_ps1" | grep -q '^ *Write-LoginCommand' &&
+   ! grep -q 'running claude for the first time' "$PROJECT_ROOT/scripts/install.ps1"; then
+    pass "install.ps1 login guidance names no runtime by hand"
+else
+    fail "install.ps1 login guidance" "${hits:-the summary does not call Write-LoginCommand, or the old text remains}"
 fi
 
 # ---------------------------------------------------------------------------

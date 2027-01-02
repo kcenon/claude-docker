@@ -611,52 +611,54 @@ jobs:
   # the TUI's equivalent is covered by the Go tests in tui/internal/docker and
   # tui/internal/config (AC3 #3).
   #
-  # Kept as a single, NUM_ACCOUNTS=1 dedicated job (not folded into the
-  # compose-validate matrix) so the heavy image build runs once for one runtime
-  # rather than per fixture.
+  # Two accounts, because whether a login belongs to one container or to all of
+  # them only shows with a second one. Kept as a dedicated job (not folded into
+  # the compose-validate matrix) so the heavy image build runs once for one
+  # runtime rather than per fixture.
   agy-up-smoke:
     name: "Antigravity up/down smoke (AC3 #1 + #2)"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Stage agy fixture (single account)
+      - name: Stage agy fixture (two accounts)
         run: |
           cp tests/env_fixtures/agy.env .env
-          # Narrow to one account so the image build + boot runs once for
-          # agy-a only. The caller env overrides the fixture's value.
-          echo "NUM_ACCOUNTS=1" >> .env
+          echo "NUM_ACCOUNTS=2" >> .env
       - name: Prepare host bind-mount directories
         run: |
           # The fixture sets HOME=/tmp/claude-test; create the per-account
-          # state dir, the read-only host config mount (~/.gemini, the
+          # state dirs, the read-only host config mount (~/.gemini, the
           # directory agy shares with Gemini tools), the gh config mount, and
           # the project dir so the keyless bind mounts resolve.
           mkdir -p /tmp/claude-test/.agy-state/account-a \
+                   /tmp/claude-test/.agy-state/account-b \
                    /tmp/claude-test/.gemini \
                    /tmp/claude-test/.config/gh \
                    /tmp/claude-test/project
       - name: Generate compose
-        run: NUM_ACCOUNTS=1 bash scripts/generate-compose.sh
-      - name: Build image and bring up agy-a (keyless)
+        run: NUM_ACCOUNTS=2 bash scripts/generate-compose.sh
+      - name: Build image and bring up both accounts (keyless)
         run: bash scripts/claude-docker up
-      - name: Assert agy-a is running
+      - name: Assert both accounts are running
         run: |
           set -euo pipefail
-          cid="$(bash scripts/claude-docker compose ps -q agy-a)"
-          if [[ -z "$cid" ]]; then
-            echo "::error::agy-a container was not created"
-            bash scripts/claude-docker ps || true
-            exit 1
-          fi
-          running="$(docker inspect -f '{{.State.Running}}' "$cid")"
-          restarting="$(docker inspect -f '{{.State.Restarting}}' "$cid")"
-          echo "agy-a: Running=$running Restarting=$restarting"
-          if [[ "$running" != "true" || "$restarting" != "false" ]]; then
-            echo "::error::agy-a is not in a stable running state"
-            docker inspect -f '{{json .State}}' "$cid"
-            bash scripts/claude-docker compose logs agy-a || true
-            exit 1
-          fi
+          for svc in agy-a agy-b; do
+            cid="$(bash scripts/claude-docker compose ps -q "$svc")"
+            if [[ -z "$cid" ]]; then
+              echo "::error::$svc container was not created"
+              bash scripts/claude-docker ps || true
+              exit 1
+            fi
+            running="$(docker inspect -f '{{.State.Running}}' "$cid")"
+            restarting="$(docker inspect -f '{{.State.Restarting}}' "$cid")"
+            echo "$svc: Running=$running Restarting=$restarting"
+            if [[ "$running" != "true" || "$restarting" != "false" ]]; then
+              echo "::error::$svc is not in a stable running state"
+              docker inspect -f '{{json .State}}' "$cid"
+              bash scripts/claude-docker compose logs "$svc" || true
+              exit 1
+            fi
+          done
       - name: "Attach target runs inside the container (AC3 #2, keyless)"
         run: |
           set -euo pipefail
@@ -673,6 +675,55 @@ jobs:
             echo "::error::agy --version produced no output in agy-a"
             exit 1
           fi
+      - name: Logins persist and stay separate per account (keyless)
+        run: |
+          set -euo pipefail
+          # No real login is possible here, but agy reports a missing token and
+          # an unreadable one differently. Writing a line that is not a token
+          # where the registry says the login lives therefore shows whether agy
+          # reads that file, and whether the other account sees it. Only the
+          # difference is asserted: the image installs the latest agy, whose
+          # wording may change.
+          registry=tui/internal/config/runtimes.json
+          rel="$(jq -er '.runtimes.agy.oauthCredentialFile' "$registry")"
+          mount="$(jq -er '.runtimes.agy.containerConfigMount' "$registry")"
+          state="/tmp/claude-test/$(jq -er '.runtimes.agy.stateDir' "$registry")"
+
+          login_status() {
+            bash scripts/claude-docker compose exec -T "$1" agy login --status 2>&1 || true
+          }
+          a_before="$(login_status agy-a)"
+          b_before="$(login_status agy-b)"
+          bash scripts/claude-docker compose exec -T agy-a \
+            sh -c 'printf "not a token\n" > "$1"' _ "$mount/$rel"
+          a_after="$(login_status agy-a)"
+          b_after="$(login_status agy-b)"
+          # sudo: the account directories are 0700 and owned by the container user.
+          in_a=no; if sudo test -f "$state/account-a/$rel"; then in_a=yes; fi
+          in_b=no; if sudo test -e "$state/account-b/$rel"; then in_b=yes; fi
+          bash scripts/claude-docker compose exec -T agy-a rm -f "$mount/$rel"
+
+          printf '%s\n' "agy-a before: $a_before" "agy-a after:  $a_after" \
+                        "agy-b before: $b_before" "agy-b after:  $b_after" \
+                        "token file on the host: account-a=$in_a account-b=$in_b"
+          failed=0
+          if [[ "$a_after" == "$a_before" ]]; then
+            echo "::error::agy does not read $mount/$rel, so it keeps the login somewhere else and recreating the container would lose it"
+            failed=1
+          fi
+          if [[ "$b_after" != "$b_before" ]]; then
+            echo "::error::a token written in agy-a changed the login state of agy-b, so the accounts share one login"
+            failed=1
+          fi
+          if [[ "$in_a" != yes ]]; then
+            echo "::error::the token is not in account-a's state directory on the host, so the login would not survive the container"
+            failed=1
+          fi
+          if [[ "$in_b" != no ]]; then
+            echo "::error::the token also appeared in account-b's state directory, so the accounts share one login"
+            failed=1
+          fi
+          exit "$failed"
       - name: "Authenticated round-trip when a key is available (AC3 #2)"
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -695,7 +746,7 @@ jobs:
           # key is non-empty), so the container must be recreated to see it.
           # The entrypoint then selects the matching modelProvider.
           echo "AGY_API_KEY_A=${GEMINI_API_KEY}" >> .env
-          NUM_ACCOUNTS=1 bash scripts/generate-compose.sh
+          NUM_ACCOUNTS=2 bash scripts/generate-compose.sh
           bash scripts/claude-docker up
 
           # --output-format json makes the result parseable, so the assertion
