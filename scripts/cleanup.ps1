@@ -183,7 +183,7 @@ try {
     # from; it now shares the implementation instead of being the only copy.
     if (Resolve-Step -Question "Remove every runtime's state directory (~/.*-state)?") {
         # Remove every registered runtime's state directory, not just
-        # Claude's, so a codex/gemini install is fully cleaned up (see #273).
+        # Claude's, so a codex/agy install is fully cleaned up (see #273).
         foreach ($runtime in Get-RuntimeList -ProjectRoot $ProjectRoot) {
             $stateDir = Get-RuntimeField -ProjectRoot $ProjectRoot -Runtime $runtime -Field 'stateDir'
             if (-not $stateDir) { continue }

@@ -267,7 +267,7 @@ function Remove-StateDirectories {
     Write-LogStep 'Removing state directories'
 
     # Offer every registered runtime's state directory, not just Claude's, so
-    # a codex/gemini install does not leave its state orphaned. State-dir
+    # a codex/agy install does not leave its state orphaned. State-dir
     # names are resolved from the runtime registry (see #267, #273).
     $found = $false
     foreach ($runtime in Get-RuntimeList -ProjectRoot $ProjectRoot) {

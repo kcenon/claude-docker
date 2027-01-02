@@ -40,8 +40,8 @@ chmod +x "$WORK/bin/gh" "$WORK/bin/git"
 run_entrypoint() {
     local login="$1" expected="$2" output="$3" git_log="$4"
     env PATH="$WORK/bin:$PATH" HOME="$WORK/home" \
-        CLAUDE_DOCKER_ROOT="$WORK/root" AGENT_RUNTIME=gemini \
-        GEMINI_CLI_HOME="$WORK/home" GH_AUTH_MODE=per-account \
+        CLAUDE_DOCKER_ROOT="$WORK/root" AGENT_RUNTIME=agy \
+        GH_AUTH_MODE=per-account \
         GH_TOKEN=fixture-token-value GH_USER="$expected" MOCK_GH_LOGIN="$login" \
         GIT_USER_NAME='Fixture Account' GIT_USER_EMAIL='fixture@example.test' \
         MOCK_GIT_LOG="$git_log" \

@@ -115,7 +115,7 @@ prebuilt binary.
 
 Claude usage comes from Anthropic's usage API and the limitline cache beside
 each account's state. Missing Claude usage data displays `--`, or `API limited`
-after rate limiting. Codex and Gemini usage columns display `--`. The dashboard
+after rate limiting. Codex and Antigravity usage columns display `--`. The dashboard
 does not read JSONL session files; see [`docs/PERFORMANCE.md`](PERFORMANCE.md)
 for measured dashboard behavior.
 
@@ -148,7 +148,7 @@ scripts/remove.sh                      # Interactive complete removal
 `cleanup` always stops containers and removes named volumes. If given a project
 repository path, it also removes that repository's additional worktrees. It
 then prompts before deleting **every registered runtime's** state root
-(`~/.claude-state`, `~/.codex-state`, and `~/.gemini-state`); use `--no` or
+(`~/.claude-state`, `~/.codex-state`, and `~/.agy-state`); use `--no` or
 `-SkipState` to preserve them. `remove` additionally offers to remove the image,
 worktrees, state, `.env`, and host-installed tools. The PowerShell remover also
 sweeps rotated `.env.backup.*` files after confirmed `.env` removal. Read each

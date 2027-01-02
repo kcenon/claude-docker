@@ -8,7 +8,7 @@ import (
 )
 
 func TestIsolatedLaunchDoesNotBypassRuntimeSandbox(t *testing.T) {
-	for _, runtime := range []string{"claude", "codex", "gemini"} {
+	for _, runtime := range []string{"claude", "codex", "agy"} {
 		env := NewEmptyEnv(filepath.Join(t.TempDir(), ".env"))
 		env.Set("AGENT_RUNTIME", runtime)
 		env.Set("ISOLATION_MODE", "isolated")

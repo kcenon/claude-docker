@@ -123,9 +123,9 @@ runtime_bootstrap() {
     local CONFIG_SOURCE="${EXPLICIT_SOURCE:-$(bootstrap_host_config_default claude)}"
     local ACCOUNT_DIR="${CLAUDE_CONFIG_DIR:-/home/node/.claude}"
 
-    # Harden the account state directory, matching bootstrap-codex.sh:36 and
-    # bootstrap-gemini.sh:49. Claude was the one runtime that skipped this
-    # (#357, item 9), and this directory holds the OAuth .credentials.json.
+    # Harden the account state directory, matching bootstrap-codex.sh and
+    # bootstrap-agy.sh. Claude was the one runtime that skipped this (#357,
+    # item 9), and this directory holds the OAuth .credentials.json.
     #
     # scripts/install.sh compensates host-side on Linux and macOS, but chmod is
     # meaningless against NTFS and Docker Desktop typically exposes Windows

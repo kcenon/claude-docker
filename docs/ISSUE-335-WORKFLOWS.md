@@ -78,7 +78,7 @@ the values shown here are placeholders, not usable credentials.
 }
 ```
 
-Add `codex` and `gemini` objects with the same fields for `--runtime all`. Use
+Add `codex` and `agy` objects with the same fields for `--runtime all`. Use
 models enabled for the supplied test accounts. Credentials must contain only
 letters, digits, `_./+=:-`; dotenv interpolation/quote syntax is refused. Remote
 URLs must be plain HTTPS GitHub repository URLs without embedded credentials.
@@ -121,7 +121,7 @@ drained output, bounded waits and process-tree cleanup. Only a capped in-memory
 buffer is used; no terminal transcript is retained. The live check observes the
 installed runtime process in the selected container and rejects a sibling launch.
 Claude must dispatch fresh account-local hook and statusline challenges; earlier
-headless/terminal markers cannot satisfy a later check. Codex/Gemini record this
+headless/terminal markers cannot satisfy a later check. Codex/Antigravity record this
 Claude-specific contract as inapplicable. Terminal sessions submit no model task.
 
 `--requested-inner-sandbox` adds two bounded Claude sessions with the restrictive
@@ -156,7 +156,7 @@ Each provider command has a container-side timeout of 10–300 seconds plus a
 five-second termination grace. Claude also has a three-turn and configurable
 per-session USD limit (default 0.25, maximum 5). There are three sessions per
 runtime, plus two Claude sessions when the sandbox scenario is selected; the
-timeout bounds Codex/Gemini execution but is not a dollar ceiling.
+timeout bounds Codex/Antigravity execution but is not a dollar ceiling.
 Output is captured in memory and discarded. Reports contain allowlisted
 version/model/result metadata and failure categories, without command output,
 provider transcripts, environment dumps, authentication files or container logs.
@@ -166,7 +166,7 @@ follow [Claude headless execution](https://code.claude.com/docs/en/headless),
 [Claude CLI flags](https://code.claude.com/docs/en/cli-reference),
 [Codex authentication](https://learn.chatgpt.com/docs/auth),
 [Codex CLI commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli)
-and [Gemini headless execution](https://geminicli.com/docs/cli/headless/).
+and the [Antigravity CLI reference](https://antigravity.google/docs/cli/reference).
 An unsupported installed version is a failed compatibility case.
 
 The `Authenticated isolation integration` dispatch workflow runs only on trusted
@@ -235,6 +235,8 @@ Resource/security observations and all three fixture cleanups passed. The
 [validation guide](ISSUE-335-VALIDATION.md#terminal-and-completion-follow-up)
 identifies the tested merge checkout, runtime versions, separate refusal and
 daemon-recovery evidence, and outstanding platform/authentication requirements.
+That report's third runtime is Gemini CLI, which Antigravity CLI has since
+replaced; no workflow run with Antigravity CLI has been recorded yet.
 
 ## Interrupted operations
 
@@ -272,7 +274,7 @@ New workflow reports use schema `2`; retained #395 reports keep their original
 schema `1`. Workflow reports include selected runtimes, requested scenarios,
 case status/reason, executed/passed/failed/skipped counts and sanitized
 source/image/host/daemon provenance. The all-runtime contract has 62 distinct
-rows: 22 Claude and 20 each for Codex/Gemini. Missing prerequisites retain skipped
+rows: 22 Claude and 20 each for Codex/Antigravity. Missing prerequisites retain skipped
 rows, including after setup failure. Missing/duplicate/unfinished cases, absent
 provenance and unsuccessful cleanup cannot produce a complete report.
 `--require-complete` rejects all required skips, including unselected terminal

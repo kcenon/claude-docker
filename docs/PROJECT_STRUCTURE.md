@@ -6,7 +6,7 @@ generated compose file appears in this tree.
 ```
 claude-docker/
 +-- .dockerignore                      Docker build context exclusions
-+-- Dockerfile                         Base image (Claude Code installed via Anthropic native installer)
++-- Dockerfile                         Base image (Claude Code and Antigravity CLI via native installers, C/C++ tools)
 +-- VERSION                            Default image tag read by generators and installers
 +-- docker-compose.yml                 Generated: base config (Tier A)
 +-- docker-compose.linux.yml           Generated: Linux override
@@ -18,12 +18,12 @@ claude-docker/
 |   +-- HOST_CONFIG.md                 Shared claude-config and container-side settings transformation
 |   +-- ISOLATION.md                   Workspace isolation modes and their trust boundaries
 |   +-- ISSUE-335-*.md                 Issue #335 review, validation and workflow evidence
-|   +-- MAINTENANCE.md                 Base image, installed CLIs and the bump procedure
+|   +-- MAINTENANCE.md                 Base image, installed CLIs and tools, and the bump procedure
 |   +-- PERFORMANCE.md                 Benchmark numbers of record
 |   +-- PROJECT_STRUCTURE.md           This file
 |   +-- README_POLICY.md               README evidence policy that scripts/readme_lint.py enforces
 |   +-- RESOURCES.md                   Resource limits, Node heap headroom, memory per instance count
-|   +-- RUNTIMES.md                    Codex and Gemini runtimes, adding a runtime
+|   +-- RUNTIMES.md                    Codex and Antigravity runtimes, adding a runtime
 |   +-- TROUBLESHOOTING.md             Symptoms and fixes
 |   +-- USAGE.md                       Command details behind the README quick reference
 |   +-- benchmarks/                    Raw results cited by PERFORMANCE.md
@@ -57,7 +57,7 @@ claude-docker/
 |   +-- test-concurrent-git.ps1        E2E test (PowerShell)
 |   +-- test-entrypoint-settings.sh    Entrypoint settings normalization test (bash)
 |   +-- readme_lint.py                 README evidence lint (docs/README_POLICY.md)
-|   +-- check-installer-checksum.py    Claude installer checksum drift check (docs/MAINTENANCE.md)
+|   +-- check-installer-checksum.py    Claude and Antigravity installer checksum drift check (docs/MAINTENANCE.md)
 |   +-- lib/
 |       +-- worktrees.sh               Which git worktrees the removers may delete (bash)
 |       +-- parse_env.sh               Shared .env parser (bash)
@@ -73,7 +73,7 @@ claude-docker/
 |       +-- bootstrap-sandbox.sh       Requested sandbox and writable-path gates
 |       +-- bootstrap-claude.sh        Per-runtime container bootstrap modules
 |       +-- bootstrap-codex.sh         (dispatched by entrypoint.sh via the registry)
-|       +-- bootstrap-gemini.sh
+|       +-- bootstrap-agy.sh
 +-- tui/                               Bubble Tea multi-account dashboard (Go module)
 |   +-- main.go
 |   +-- Makefile

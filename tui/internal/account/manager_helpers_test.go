@@ -111,17 +111,17 @@ func TestDiscoverStateDirs_CodexRuntime(t *testing.T) {
 	}
 }
 
-func TestDiscoverStateDirs_GeminiRuntime(t *testing.T) {
+func TestDiscoverStateDirs_AgyRuntime(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 
-	stateBase := filepath.Join(tmp, ".gemini-state")
+	stateBase := filepath.Join(tmp, ".agy-state")
 	if err := os.MkdirAll(filepath.Join(stateBase, "account-a"), 0755); err != nil {
-		t.Fatalf("mkdir gemini state: %v", err)
+		t.Fatalf("mkdir agy state: %v", err)
 	}
 
 	env := config.NewEmptyEnv(filepath.Join(tmp, ".env"))
-	env.Set("AGENT_RUNTIME", "gemini")
+	env.Set("AGENT_RUNTIME", "agy")
 	env.Set("NUM_ACCOUNTS", "1")
 	m := newTestManager(t, env)
 
@@ -131,10 +131,10 @@ func TestDiscoverStateDirs_GeminiRuntime(t *testing.T) {
 	}
 	sd, ok := stateDirs["a"]
 	if !ok {
-		t.Fatal("missing gemini state dir for account a")
+		t.Fatal("missing agy state dir for account a")
 	}
 	if got, want := sd.Path, filepath.Join(stateBase, "account-a"); got != want {
-		t.Errorf("gemini state path = %q, want %q", got, want)
+		t.Errorf("agy state path = %q, want %q", got, want)
 	}
 }
 

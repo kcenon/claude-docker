@@ -255,7 +255,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", help="Prepared image; resolved to its immutable ID before collection")
     parser.add_argument("--prepare-image", action="store_true", help="Measure a cached Docker build before the matrix")
-    parser.add_argument("--runtime", choices=("claude", "codex", "gemini"), default="claude")
+    parser.add_argument("--runtime", choices=("claude", "codex", "agy"), default="claude")
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--output", type=Path, default=Path("isolation-benchmark.json"))
     parser.add_argument("--plan", action="store_true")

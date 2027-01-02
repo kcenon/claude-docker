@@ -198,7 +198,7 @@ fi
 
 if [ "$CONFIRM" = "yes" ]; then
     # Remove every registered runtime's state directory, not just Claude's,
-    # so a codex/gemini install is fully cleaned up (see #273).
+    # so a codex/agy install is fully cleaned up (see #273).
     runtimes_seen=0
     while IFS= read -r runtime; do
         [ -z "$runtime" ] && continue

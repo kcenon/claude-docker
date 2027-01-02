@@ -28,7 +28,7 @@ const (
 	MaxAccounts      = 702
 	RuntimeClaude    = "claude"
 	RuntimeCodex     = "codex"
-	RuntimeGemini    = "gemini"
+	RuntimeAgy       = "agy"
 	GHAuthShared     = "shared"
 	GHAuthPerAccount = "per-account"
 

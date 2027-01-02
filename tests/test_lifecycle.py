@@ -241,6 +241,11 @@ class LifecycleTest(unittest.TestCase):
                 self.assertFalse((self.fixture_home / ".claude-state/account-c").exists())
 
     def test_failed_compensation_retains_protected_journal(self):
+        # Recovery runs later, possibly from a shell without these exports, so
+        # the journal has to carry each runtime's own variables.
+        exported = {"CLAUDE_CONFIG_SOURCE": "/fixture/claude", "CODEX_CONFIG_SOURCE": "/fixture/codex",
+                    "AGY_CONFIG_SOURCE": "/fixture/agy"}
+        os.environ.update(exported, UNRELATED_SETTING="not-saved")
         self.generate()
         before = self.snapshot()
         self.failure = "rollback"
@@ -251,6 +256,9 @@ class LifecycleTest(unittest.TestCase):
         self.assertTrue(journal.is_file())
         if os.name != "nt":
             self.assertEqual(0o600, stat.S_IMODE(journal.stat().st_mode))
+        saved = json.loads(journal.read_text())["environment"]
+        self.assertEqual(exported, {key: saved.get(key) for key in exported})
+        self.assertNotIn("UNRELATED_SETTING", saved)
         self.assertIn("Recovery incomplete", errors.getvalue())
         self.assertNotIn("Scaled to", self.output)
 
