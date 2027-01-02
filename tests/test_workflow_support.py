@@ -13,11 +13,39 @@ import unittest
 from unittest.mock import patch
 from container_fixture import ROOT, policy
 from test_credential_file import make_private_fixture
-from workflow_support import (AuthenticatedFixture, WorkflowFailure, finish,
+from workflow_support import (AuthenticatedFixture, WorkflowFailure, classify, finish,
                               load_credentials, provenance, record, runtime_command)
 
 
 class WorkflowSupportTest(unittest.TestCase):
+    def test_status_digits_inside_other_tokens_do_not_name_a_category(self):
+        # The report carries the category and no output, so a wrong category
+        # cannot be corrected by a reader. None of these mention a status.
+        for output in ("Error response from daemon: container 7c9e4290f1503ad8 is not running",
+                       "manifest sha256:4010a9c2e5b7 not found",
+                       "no such image: 9b1d7e3ac403",
+                       "exited after 1.503 seconds",
+                       "used 429.5 MiB of the limit",
+                       "waited 4290ms for 5020 bytes"):
+            self.assertEqual("command_failed", classify(output, 1), output)
+        # A mistaken provider category also hid the categories checked after it.
+        self.assertEqual("mount_permission",
+                         classify("open /workspace/out: permission denied (container 1f429c0e)", 1))
+
+    def test_status_codes_of_their_own_keep_their_category(self):
+        for output in ("API Error: 429 Too Many Requests",
+                       '{"error":{"code":503,"status":"UNAVAILABLE"}}',
+                       "HTTP 502: Bad Gateway",
+                       "the provider returned 429.",
+                       "rate limit exceeded",
+                       "dial tcp: connection refused"):
+            self.assertEqual("provider_unavailable", classify(output, 1), output)
+        for output in ("The requested URL returned error: 403",
+                       '{"code":401,"message":"fixture"}',
+                       "Invalid API key"):
+            self.assertEqual("authentication_refused", classify(output, 1), output)
+        self.assertEqual("timeout", classify("HTTP 429", 124))
+
     def test_local_daemon_context_survives_private_home_without_publishing_endpoint(self):
         endpoint = "unix:///private/test-owned-endpoint-canary.sock"
         fixture = SimpleNamespace(host_env={"DOCKER_CONTEXT": "test-desktop"}, image="test-image", uid=1001, gid=1001)

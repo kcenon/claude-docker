@@ -14,13 +14,22 @@ class WorkflowFailure(Exception):
         super().__init__(category)
 
 
+def mentions_status(text, *codes):
+    # A status code is a number of its own. The same digits inside a container
+    # ID, an image digest, a duration or a longer number say nothing about the
+    # provider, and the report has no output to check the category against.
+    return re.search(r"(?<![0-9a-z.])(?:" + "|".join(codes) + r")(?![0-9a-z]|\.[0-9])", text) is not None
+
+
 def classify(output, returncode):
     text = output.lower()
     if returncode in (124, 137):
         return "timeout"
-    if any(item in text for item in ("invalid api key", "authentication", "unauthorized", "401", "403")):
+    if (any(item in text for item in ("invalid api key", "authentication", "unauthorized"))
+            or mentions_status(text, "401", "403")):
         return "authentication_refused"
-    if any(item in text for item in ("rate limit", "429", "503", "502", "connection refused")):
+    if (any(item in text for item in ("rate limit", "connection refused"))
+            or mentions_status(text, "429", "502", "503")):
         return "provider_unavailable"
     if "sandbox" in text and any(item in text for item in ("unavailable", "denied", "failed", "conflicts")):
         return "sandbox_refused"
