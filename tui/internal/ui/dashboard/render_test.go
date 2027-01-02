@@ -33,20 +33,20 @@ const (
 // text of a row is contiguous, but the line boundaries around it are not.
 var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[a-zA-Z]`)
 
-// geminiRenderCases describes the account state directories staged under the
-// temporary HOME, and what each one must produce on screen. Gemini has
+// agyRenderCases describes the account state directories staged under the
+// temporary HOME, and what each one must produce on screen. Antigravity has
 // supportsUsage=false in the runtime registry, so detectAuthType treats the
 // OAuth credential as opaque login state: present -> "Login", absent -> "--".
 // Both variants are staged so the AUTH column is exercised in each direction
 // rather than only in its zero value.
-var geminiRenderCases = []struct {
+var agyRenderCases = []struct {
 	letter        string
 	withOAuthFile bool
 	wantService   string
 	wantAuthCell  string
 }{
-	{letter: "a", withOAuthFile: true, wantService: "gemini-a", wantAuthCell: "Login"},
-	{letter: "b", withOAuthFile: false, wantService: "gemini-b", wantAuthCell: "--"},
+	{letter: "a", withOAuthFile: true, wantService: "agy-a", wantAuthCell: "Login"},
+	{letter: "b", withOAuthFile: false, wantService: "agy-b", wantAuthCell: "--"},
 }
 
 // TestRenderIsolationBannerWarnsAboutUnusedPaths pins the banner's report of
@@ -111,35 +111,35 @@ func TestRenderIsolationBannerWarnsAboutUnusedPaths(t *testing.T) {
 	}
 }
 
-// TestDashboardRendersGeminiAccounts drives the dashboard through a simulated
-// terminal and asserts that gemini accounts discovered from
-// $HOME/.gemini-state/account-* actually reach the rendered frame. This is the
+// TestDashboardRendersAgyAccounts drives the dashboard through a simulated
+// terminal and asserts that agy accounts discovered from
+// $HOME/.agy-state/account-* actually reach the rendered frame. This is the
 // automated form of the "accounts are listed on the TUI screen" check that was
 // previously only verifiable by a human looking at the dashboard.
 //
 // The test is hermetic despite the model shelling out to docker, because every
-// enrichment path is inert for gemini:
+// enrichment path is inert for agy:
 //   - Manager.fetchContainerStatus discards the `docker compose ps` error and
 //     degrades to an empty map, so pointing the client at a directory with no
 //     compose file yields "no containers" rather than a failure.
 //   - Manager.enrichAPIUsage returns before any HTTP call when the runtime does
-//     not support Claude usage, which is the case for gemini.
+//     not support Claude usage, which is the case for agy.
 //   - Manager.enrichGHAuth is a no-op unless a container is running.
 //
 // Assertions are substring/structural rather than a golden frame: the point is
 // that the accounts reach the screen, and a golden frame would fail on any
 // future layout edit without saying anything about that.
-func TestDashboardRendersGeminiAccounts(t *testing.T) {
+func TestDashboardRendersAgyAccounts(t *testing.T) {
 	forceASCIIColorProfile(t)
 
-	home := stageGeminiStateDirs(t)
+	home := stageAgyStateDirs(t)
 	// config.userHomeDir prefers $HOME and only falls back to
 	// os.UserHomeDir(), so setting HOME redirects state-dir discovery on
 	// Linux and Windows alike -- USERPROFILE is never consulted while HOME
 	// is non-empty. t.Setenv restores the previous value on cleanup.
 	t.Setenv("HOME", home)
 
-	env := loadGeminiEnv(t)
+	env := loadAgyEnv(t)
 	// A project root with no docker-compose.yml: `docker compose ps` fails
 	// immediately instead of reaching a daemon, which is the degraded path
 	// the manager is expected to tolerate.
@@ -162,7 +162,7 @@ func TestDashboardRendersGeminiAccounts(t *testing.T) {
 	// the reader and does not hand them back.
 	var rendered []byte
 	teatest.WaitFor(t, tm.Output(), func(bts []byte) bool {
-		for _, c := range geminiRenderCases {
+		for _, c := range agyRenderCases {
 			if !bytes.Contains(bts, []byte(c.wantService)) {
 				return false
 			}
@@ -187,7 +187,7 @@ func TestDashboardRendersGeminiAccounts(t *testing.T) {
 		t.Errorf("rendered output fell back to the empty state:\n%s", plain)
 	}
 
-	for _, c := range geminiRenderCases {
+	for _, c := range agyRenderCases {
 		cells := findRenderedRow(plain, c.wantService)
 		if cells == nil {
 			t.Errorf("no rendered row contains service %q:\n%s", c.wantService, plain)
@@ -241,21 +241,21 @@ func (a testApp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a testApp) View() string { return a.dash.View() }
 
-// stageGeminiStateDirs builds a temporary HOME holding the gemini state
-// directories described by geminiRenderCases, and returns the HOME path. The
+// stageAgyStateDirs builds a temporary HOME holding the agy state
+// directories described by agyRenderCases, and returns the HOME path. The
 // directory name and the credential file name are read from the runtime
 // registry rather than hard-coded, so the fixture follows the registry if the
-// gemini entry ever changes.
-func stageGeminiStateDirs(t *testing.T) string {
+// agy entry ever changes.
+func stageAgyStateDirs(t *testing.T) string {
 	t.Helper()
-	spec, ok := config.LookupRuntime(config.RuntimeGemini)
+	spec, ok := config.LookupRuntime(config.RuntimeAgy)
 	if !ok {
-		t.Fatalf("gemini is not registered in the runtime registry")
+		t.Fatalf("agy is not registered in the runtime registry")
 	}
 
 	home := t.TempDir()
 	base := filepath.Join(home, spec.StateDir)
-	for _, c := range geminiRenderCases {
+	for _, c := range agyRenderCases {
 		dir := filepath.Join(base, "account-"+c.letter)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", dir, err)
@@ -264,6 +264,10 @@ func stageGeminiStateDirs(t *testing.T) string {
 			continue
 		}
 		cred := filepath.Join(dir, spec.OAuthCredentialFile)
+		// The registry path may contain a directory, as agy's does.
+		if err := os.MkdirAll(filepath.Dir(cred), 0o700); err != nil {
+			t.Fatalf("mkdir for %s: %v", cred, err)
+		}
 		if err := os.WriteFile(cred, []byte(`{"access_token":"test"}`), 0o600); err != nil {
 			t.Fatalf("write %s: %v", cred, err)
 		}
@@ -271,12 +275,12 @@ func stageGeminiStateDirs(t *testing.T) string {
 	return home
 }
 
-// loadGeminiEnv writes and parses a .env selecting the gemini runtime with one
+// loadAgyEnv writes and parses a .env selecting the agy runtime with one
 // account per staged state directory.
-func loadGeminiEnv(t *testing.T) *config.Env {
+func loadAgyEnv(t *testing.T) *config.Env {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), ".env")
-	content := "AGENT_RUNTIME=gemini\nNUM_ACCOUNTS=2\n"
+	content := "AGENT_RUNTIME=agy\nNUM_ACCOUNTS=2\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write env: %v", err)
 	}
@@ -284,8 +288,8 @@ func loadGeminiEnv(t *testing.T) *config.Env {
 	if err != nil {
 		t.Fatalf("LoadEnv: %v", err)
 	}
-	if env.AgentRuntime() != config.RuntimeGemini {
-		t.Fatalf("AgentRuntime = %q, want %q", env.AgentRuntime(), config.RuntimeGemini)
+	if env.AgentRuntime() != config.RuntimeAgy {
+		t.Fatalf("AgentRuntime = %q, want %q", env.AgentRuntime(), config.RuntimeAgy)
 	}
 	return env
 }

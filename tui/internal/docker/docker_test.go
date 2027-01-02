@@ -529,18 +529,18 @@ func execTail(t *testing.T, args []string) []string {
 	return nil
 }
 
-// TestServiceNames_GeminiRuntime covers the "lists" half of Epic #267 AC3 #3
+// TestServiceNames_AgyRuntime covers the "lists" half of Epic #267 AC3 #3
 // (#289): the dashboard derives account service names from the registry
-// servicePrefix, so a gemini session enumerates gemini-a/gemini-b rather than
+// servicePrefix, so an agy session enumerates agy-a/agy-b rather than
 // falling back to claude-*.
-func TestServiceNames_GeminiRuntime(t *testing.T) {
+func TestServiceNames_AgyRuntime(t *testing.T) {
 	env := config.NewEmptyEnv(filepath.Join(t.TempDir(), ".env"))
-	env.Set("AGENT_RUNTIME", "gemini")
+	env.Set("AGENT_RUNTIME", "agy")
 	env.Set("NUM_ACCOUNTS", "2")
 	c := NewClient("/tmp/proj", env)
 
 	got := c.ServiceNames()
-	want := []string{"gemini-a", "gemini-b"}
+	want := []string{"agy-a", "agy-b"}
 	if len(got) != len(want) {
 		t.Fatalf("ServiceNames len = %d, want %d (%v)", len(got), len(want), got)
 	}
@@ -551,14 +551,14 @@ func TestServiceNames_GeminiRuntime(t *testing.T) {
 	}
 }
 
-// TestExecArgs_GeminiAttach covers the "attaches" half of AC3 #3 by composing
+// TestExecArgs_AgyAttach covers the "attaches" half of AC3 #3 by composing
 // the two calls the dashboard makes together (ui/dashboard/update.go):
 // ExecArgs(account service, env.RuntimeCommandArgs(skipPermissions)...). The
-// resulting argv must match what `claude-docker gemini` produces on the shell
+// resulting argv must match what `claude-docker agy` produces on the shell
 // side — the CLI equivalence is pinned by tests/test_agent_attach_argv.sh.
-func TestExecArgs_GeminiAttach(t *testing.T) {
+func TestExecArgs_AgyAttach(t *testing.T) {
 	env := config.NewEmptyEnv(filepath.Join(t.TempDir(), ".env"))
-	env.Set("AGENT_RUNTIME", "gemini")
+	env.Set("AGENT_RUNTIME", "agy")
 	env.Set("NUM_ACCOUNTS", "1")
 	c := NewClient("/tmp/proj", env)
 
@@ -567,13 +567,13 @@ func TestExecArgs_GeminiAttach(t *testing.T) {
 		skipPermissions bool
 		want            []string
 	}{
-		{"plain attach", false, []string{"gemini-a", "gemini"}},
-		{"skip permissions", true, []string{"gemini-a", "gemini", "--yolo"}},
+		{"plain attach", false, []string{"agy-a", "agy"}},
+		{"skip permissions", true, []string{"agy-a", "agy", "--dangerously-skip-permissions"}},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			bin, args, err := c.ExecArgs("gemini-a", env.RuntimeCommandArgs(tc.skipPermissions)...)
+			bin, args, err := c.ExecArgs("agy-a", env.RuntimeCommandArgs(tc.skipPermissions)...)
 			if err != nil {
 				t.Fatalf("ExecArgs: %v", err)
 			}

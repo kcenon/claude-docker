@@ -29,7 +29,7 @@ jobs:
     needs: [shellcheck, hadolint, psanalyzer, go-test, compose-validate,
             compose-freshness, image-tag-freshness, image-sync-tests, bash-tests,
             bash-tests-macos, isolated-up-smoke, host-policy-tests, terminal-tests,
-            pwsh-tests, pwsh-windows-tests, gemini-up-smoke]
+            pwsh-tests, pwsh-windows-tests, agy-up-smoke]
     steps:
       - name: Require every applicable CI job to pass
         env:
@@ -219,7 +219,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [minimal, tier-b, n5, n30, with-special-chars, codex, gemini, github-per-account]
+        fixture: [minimal, tier-b, n5, n30, with-special-chars, codex, agy, github-per-account]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Stage fixture
@@ -277,8 +277,8 @@ jobs:
   #
   # Not hypothetical. Between the last VERSION bump and this job, 15 commits
   # touched Dockerfile or the entrypoint, one of them adding a whole runtime.
-  # An installation from that release which pulled and ran `up` had no codex
-  # and no gemini, and nothing told it so.
+  # An installation from that release which pulled and ran `up` was missing the
+  # added runtimes, and nothing told it so.
   image-tag-freshness:
     name: Image content changes bump VERSION
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
@@ -584,14 +584,14 @@ jobs:
         run: pwsh -NoProfile -File tests/test_github_account_selection.ps1
 
   # Live keyless smoke test for Epic #267 AC3 #1 and the keyless half of AC3 #2:
-  # AGENT_RUNTIME=gemini + `claude-docker up` brings the gemini container to a
-  # running state, and the service/binary pair that `claude-docker gemini`
+  # AGENT_RUNTIME=agy + `claude-docker up` brings the agy container to a
+  # running state, and the service/binary pair that `claude-docker agy`
   # resolves to actually runs inside it. This goes one step beyond
-  # `compose-validate (gemini)` (static `docker compose config`) by building the
+  # `compose-validate (agy)` (static `docker compose config`) by building the
   # image, starting the container, asserting it is running, exercising the
-  # attach target, and tearing it down. The gemini service command is
-  # ["sleep", "infinity"], and neither the boot path nor `gemini --version`
-  # references GEMINI_API_KEY, so this runs with no secret.
+  # attach target, and tearing it down. The agy service command is
+  # ["sleep", "infinity"], and neither the boot path nor `agy --version`
+  # needs GEMINI_API_KEY, so this runs with no secret.
   #
   # A final, key-gated phase then covers the authenticated half of AC3 #2 when
   # a GEMINI_API_KEY secret exists (#301). It runs strictly *after* every
@@ -611,67 +611,158 @@ jobs:
   # the TUI's equivalent is covered by the Go tests in tui/internal/docker and
   # tui/internal/config (AC3 #3).
   #
-  # Kept as a single, NUM_ACCOUNTS=1 dedicated job (not folded into the
-  # compose-validate matrix) so the heavy image build runs once for one runtime
-  # rather than per fixture.
-  gemini-up-smoke:
-    name: "Gemini up/down smoke (AC3 #1 + #2)"
+  # Two accounts, because whether a login belongs to one container or to all of
+  # them only shows with a second one. Kept as a dedicated job (not folded into
+  # the compose-validate matrix) so the heavy image build runs once for one
+  # runtime rather than per fixture.
+  agy-up-smoke:
+    name: "Antigravity up/down smoke (AC3 #1 + #2)"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Stage gemini fixture (single account)
+      - name: Stage agy fixture (two accounts)
         run: |
-          cp tests/env_fixtures/gemini.env .env
-          # Narrow to one account so the image build + boot runs once for
-          # gemini-a only. The caller env overrides the fixture's value.
-          echo "NUM_ACCOUNTS=1" >> .env
+          cp tests/env_fixtures/agy.env .env
+          echo "NUM_ACCOUNTS=2" >> .env
       - name: Prepare host bind-mount directories
         run: |
           # The fixture sets HOME=/tmp/claude-test; create the per-account
-          # state dir, the read-only host config mount, the gh config mount,
-          # and the project dir so the keyless bind mounts resolve.
-          mkdir -p /tmp/claude-test/.gemini-state/account-a \
-                   /tmp/claude-test/.gemini-host \
+          # state dirs, the read-only host config mount (~/.gemini, the
+          # directory agy shares with Gemini tools), the gh config mount, and
+          # the project dir so the keyless bind mounts resolve. Mounts derived
+          # from HOME follow the runner's own HOME instead, because a shell
+          # value outranks .env; `claude-docker up` creates those state
+          # directories itself, as the host user.
+          mkdir -p /tmp/claude-test/.agy-state/account-a \
+                   /tmp/claude-test/.agy-state/account-b \
+                   /tmp/claude-test/.gemini \
                    /tmp/claude-test/.config/gh \
                    /tmp/claude-test/project
       - name: Generate compose
-        run: NUM_ACCOUNTS=1 bash scripts/generate-compose.sh
-      - name: Build image and bring up gemini-a (keyless)
+        run: NUM_ACCOUNTS=2 bash scripts/generate-compose.sh
+      - name: Build image and bring up both accounts (keyless)
         run: bash scripts/claude-docker up
-      - name: Assert gemini-a is running
+      - name: Assert both accounts are running
         run: |
           set -euo pipefail
-          cid="$(bash scripts/claude-docker compose ps -q gemini-a)"
-          if [[ -z "$cid" ]]; then
-            echo "::error::gemini-a container was not created"
-            bash scripts/claude-docker ps || true
-            exit 1
-          fi
-          running="$(docker inspect -f '{{.State.Running}}' "$cid")"
-          restarting="$(docker inspect -f '{{.State.Restarting}}' "$cid")"
-          echo "gemini-a: Running=$running Restarting=$restarting"
-          if [[ "$running" != "true" || "$restarting" != "false" ]]; then
-            echo "::error::gemini-a is not in a stable running state"
-            docker inspect -f '{{json .State}}' "$cid"
-            bash scripts/claude-docker compose logs gemini-a || true
-            exit 1
-          fi
+          for svc in agy-a agy-b; do
+            cid="$(bash scripts/claude-docker compose ps -q "$svc")"
+            if [[ -z "$cid" ]]; then
+              echo "::error::$svc container was not created"
+              bash scripts/claude-docker ps || true
+              exit 1
+            fi
+            running="$(docker inspect -f '{{.State.Running}}' "$cid")"
+            restarting="$(docker inspect -f '{{.State.Restarting}}' "$cid")"
+            echo "$svc: Running=$running Restarting=$restarting"
+            if [[ "$running" != "true" || "$restarting" != "false" ]]; then
+              echo "::error::$svc is not in a stable running state"
+              docker inspect -f '{{json .State}}' "$cid"
+              bash scripts/claude-docker compose logs "$svc" || true
+              exit 1
+            fi
+          done
       - name: "Attach target runs inside the container (AC3 #2, keyless)"
         run: |
           set -euo pipefail
-          # `claude-docker gemini` resolves to `docker compose exec gemini-a
-          # gemini` — pinned without a daemon by tests/test_agent_attach_argv.sh.
-          # Here that same service/binary pair is executed for real: -T because
-          # the runner has no TTY, and `--version` because it is the one gemini
-          # invocation that needs no credential. A wrong service name, a binary
-          # missing from the image, or a PATH the runtime is not on all fail here
-          # rather than in a user's first attach.
-          version="$(bash scripts/claude-docker compose exec -T gemini-a gemini --version)"
-          echo "gemini --version -> $version"
+          # `claude-docker agy` resolves to `docker compose exec agy-a agy` —
+          # pinned without a daemon by tests/test_agent_attach_argv.sh. Here
+          # that same service/binary pair is executed for real: -T because the
+          # runner has no TTY, and `--version` because it needs no credential.
+          # A wrong service name, a binary missing from the image, or a PATH
+          # the runtime is not on all fail here rather than in a user's first
+          # attach.
+          version="$(bash scripts/claude-docker compose exec -T agy-a agy --version)"
+          echo "agy --version -> $version"
           if [[ -z "${version//[[:space:]]/}" ]]; then
-            echo "::error::gemini --version produced no output in gemini-a"
+            echo "::error::agy --version produced no output in agy-a"
             exit 1
           fi
+      - name: Logins persist and stay separate per account (keyless)
+        run: |
+          set -euo pipefail
+          # No real login is possible here, but agy reports a missing token and
+          # an unreadable one differently. Writing a line that is not a token
+          # where the registry says the login lives therefore shows whether agy
+          # reads that file, and whether the other account sees it. Only
+          # differences are asserted: the image installs the latest agy, whose
+          # wording may change. Each account takes its turn as the writer, since
+          # one direction says nothing about the other account's own login.
+          registry=tui/internal/config/runtimes.json
+          rel="$(jq -er '.runtimes.agy.oauthCredentialFile' "$registry")"
+          mount="$(jq -er '.runtimes.agy.containerConfigMount' "$registry")"
+          state_dir="$(jq -er '.runtimes.agy.stateDir' "$registry")"
+          failed=0
+          error() { echo "::error::$1"; failed=1; }
+
+          # "<exit status>: <output>", so a change in either one is a difference.
+          login_status() {
+            local out rc=0
+            out="$(bash scripts/claude-docker compose exec -T "$1" agy login --status 2>&1)" || rc=$?
+            printf '%s: %s\n' "$rc" "$out"
+          }
+          # The host directory Docker bound to the account's config directory.
+          # Asked of Docker rather than derived from HOME: the runner's own
+          # HOME outranks the fixture's, as any shell value outranks .env.
+          host_dir() {
+            docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$mount\"}}{{.Source}}{{end}}{{end}}" \
+              "$(bash scripts/claude-docker compose ps -q "$1")"
+          }
+          # token_in DIR TEST -- TEST is -f where the written file must be and
+          # -e where nothing may be. sudo: the account directories are 0700
+          # and owned by the container user.
+          token_in() {
+            if [[ -n "$1" ]] && sudo test "$2" "$1/$rel"; then echo yes; else echo no; fi
+          }
+
+          # check_writer WRITER WRITER_DIR OTHER OTHER_DIR
+          check_writer() {
+            local writer="$1" writer_dir="$2" other="$3" other_dir="$4"
+            local before other_before after other_after end other_end in_writer in_other
+            before="$(login_status "$writer")"
+            other_before="$(login_status "$other")"
+            bash scripts/claude-docker compose exec -T "$writer" \
+              sh -c 'printf "not a token\n" > "$1"' _ "$mount/$rel"
+            # Looked up before agy runs again, so that this is about the mount
+            # and not about what agy does with a file it cannot read.
+            in_writer="$(token_in "$writer_dir" -f)"
+            in_other="$(token_in "$other_dir" -e)"
+            after="$(login_status "$writer")"
+            other_after="$(login_status "$other")"
+            bash scripts/claude-docker compose exec -T "$writer" rm -f "$mount/$rel"
+            end="$(login_status "$writer")"
+            other_end="$(login_status "$other")"
+
+            printf '%s\n' "--- token written in $writer" \
+              "$writer before:  $before" "$writer after:   $after" "$writer removed: $end" \
+              "$other before:  $other_before" "$other after:   $other_after" "$other removed: $other_end" \
+              "token file on the host: $writer=$in_writer $other=$in_other"
+            if [[ "$after" == "$before" ]]; then
+              error "$writer: agy does not read $mount/$rel, so it keeps the login somewhere else and recreating the container would lose it"
+            fi
+            if [[ "$other_after" != "$other_before" ]]; then
+              error "a token written in $writer changed the login state of $other, so the accounts share one login"
+            fi
+            if [[ "$in_writer" != yes ]]; then
+              error "the token written in $writer is not in its state directory on the host, so the login would not survive the container"
+            fi
+            if [[ "$in_other" != no ]]; then
+              error "the token written in $writer also appeared in the state directory of $other, so the accounts share one login"
+            fi
+            if [[ "$end" != "$before" || "$other_end" != "$other_before" ]]; then
+              error "removing the token written in $writer did not restore the login state of both accounts, so the login is also kept somewhere else"
+            fi
+          }
+
+          src_a="$(host_dir agy-a)"
+          src_b="$(host_dir agy-b)"
+          printf '%s\n' "host directory of agy-a: $src_a" "host directory of agy-b: $src_b"
+          if [[ "$src_a" != */"$state_dir"/account-a || "$src_b" != */"$state_dir"/account-b ]]; then
+            error "$mount is not bound to each account's own $state_dir/account-<letter> directory, so a login would not survive the container or would be shared"
+          fi
+          check_writer agy-a "$src_a" agy-b "$src_b"
+          check_writer agy-b "$src_b" agy-a "$src_a"
+          exit "$failed"
       - name: "Authenticated round-trip when a key is available (AC3 #2)"
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -683,7 +774,7 @@ jobs:
           # path and pass rather than failing contributors who cannot supply a
           # key. The same applies before the owner configures one at all.
           if [[ -z "${GEMINI_API_KEY:-}" ]]; then
-            echo "::notice::GEMINI_API_KEY not configured; skipping the authenticated gemini check"
+            echo "::notice::GEMINI_API_KEY not configured; skipping the authenticated agy check"
             exit 0
           fi
 
@@ -692,36 +783,32 @@ jobs:
           # now, through the per-account variable the compose generator reads
           # (it injects GEMINI_API_KEY into the service only for accounts whose
           # key is non-empty), so the container must be recreated to see it.
-          echo "GEMINI_API_KEY_A=${GEMINI_API_KEY}" >> .env
-          NUM_ACCOUNTS=1 bash scripts/generate-compose.sh
+          # The entrypoint then selects the matching modelProvider.
+          echo "AGY_API_KEY_A=${GEMINI_API_KEY}" >> .env
+          NUM_ACCOUNTS=2 bash scripts/generate-compose.sh
           bash scripts/claude-docker up
 
-          # Gemini CLI switches to headless mode under -p (and in any non-TTY
-          # environment such as this runner). --output-format json makes the
-          # result parseable, so the assertion is on response shape rather than
-          # on model wording, which would be brittle.
+          # --output-format json makes the result parseable, so the assertion
+          # is on response shape rather than on model wording, which would be
+          # brittle.
           rc=0
-          out="$(bash scripts/claude-docker compose exec -T gemini-a \
-                   gemini -p 'Reply with the single word OK.' \
+          out="$(bash scripts/claude-docker compose exec -T agy-a \
+                   agy -p 'Reply with the single word OK.' \
                    --output-format json)" || rc=$?
           if [[ "$rc" -ne 0 ]]; then
-            # Documented headless exit codes: 1 general/API failure,
-            # 42 input validation, 53 turn limit.
-            echo "::error::authenticated gemini call exited with status $rc"
+            echo "::error::authenticated agy call exited with status $rc"
             printf '%s\n' "$out"
             exit 1
           fi
 
-          # A successful headless run carries no .error and a non-empty
-          # .response string.
           if ! printf '%s' "$out" \
-               | jq -e '.error == null and (.response | type) == "string" and (.response | length) > 0' \
+               | jq -e '.status == "SUCCESS" and (.response | type) == "string" and (.response | length) > 0' \
                  >/dev/null; then
-            echo "::error::gemini returned no usable response"
+            echo "::error::agy returned no usable response"
             printf '%s\n' "$out"
             exit 1
           fi
-          echo "authenticated gemini round-trip OK: $(printf '%s' "$out" | jq -r '.response' | head -c 80)"
+          echo "authenticated agy round-trip OK: $(printf '%s' "$out" | jq -r '.response' | head -c 80)"
       - name: Tear down
         if: always()
         run: bash scripts/claude-docker down -v --remove-orphans

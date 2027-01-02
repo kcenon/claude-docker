@@ -293,7 +293,7 @@ bounded tmpfs:
 | `/home/node/.config` | `bootstrap-claude.sh`, creating the ccstatusline XDG link |
 | `/home/node/.cache` | generic tool caches |
 | `/home/node/.npm` | npm |
-| `/home/node/.agents` | `bootstrap-codex.sh` / `bootstrap-gemini.sh` |
+| `/home/node/.agents` | `bootstrap-codex.sh` |
 
 `/home/node/.local` is deliberately **absent**: the agent CLI is installed there
 and is on `PATH`, so a tmpfs would hide the binary. A test asserts its absence,
@@ -340,7 +340,7 @@ shared token — that is what #331 exists for, and this mode reuses its contract
 unchanged rather than growing a second mechanism.
 
 Provider API keys were already per-account and are unaffected. The variable you
-set in `.env` is `CLAUDE_API_KEY_<X>` (`CODEX_API_KEY_<X>`, `GEMINI_API_KEY_<X>`
+set in `.env` is `CLAUDE_API_KEY_<X>` (`CODEX_API_KEY_<X>`, `AGY_API_KEY_<X>`
 for the other runtimes); the generator reads only that prefixed form and emits
 the SDK's own name — `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` —
 into the container. Both halves come from `apiKeyVarPrefix` and `sdkApiKeyVar`
@@ -417,7 +417,8 @@ binds `${HOME}/.claude` entire. Two things inside it are worth naming, because
 neither is obvious from "shared host configuration":
 
 - the runtime's OAuth credential file — `.credentials.json` for claude,
-  `auth.json` for codex, `oauth_creds.json` for gemini;
+  `auth.json` for codex, `antigravity-cli/antigravity-oauth-token` for agy
+  (observed on macOS, not yet confirmed on Linux);
 - `projects/`, which holds session transcripts.
 
 The container runs as the host user (`user: "${UID:-1000}:${GID:-1000}"`), so

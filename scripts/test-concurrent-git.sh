@@ -28,7 +28,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #
 # It stays unregistered in CI on purpose. This is a concurrency stress tool:
 # it builds the image, creates N worktrees and starts N containers, which is
-# the cost of gemini-up-smoke multiplied by the account count. Running it per
+# the cost of agy-up-smoke multiplied by the account count. Running it per
 # PR buys little that isolated-up-smoke and the compose suites do not already
 # cover. What was wrong was that being unregistered *hid a defect*; the defect
 # is fixed, and tests/test_workflow_contracts.sh enforces registration for

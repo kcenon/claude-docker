@@ -183,6 +183,11 @@ class WorkflowSupportTest(unittest.TestCase):
             self.assertNotIn(spec["skipPermissionsFlag"], command)
         command = runtime_command("codex", registry["codex"], "fixture-model", "fixture prompt", 0.25)
         self.assertEqual("workspace-write", command[command.index("--sandbox") + 1])
+        # accept-edits lets agy write the result file without the permission
+        # bypass excluded above.
+        self.assertEqual(["agy", "-p", "fixture prompt", "--model", "fixture-model", "--mode", "accept-edits",
+                          "--output-format", "json"],
+                         runtime_command("agy", registry["agy"], "fixture-model", "fixture prompt", 0.25))
 
     def test_missing_integrations_fail_completion_mode(self):
         report = {"cases": [{"name": "provider", "status": "skipped", "reason": "credentials_missing"}]}

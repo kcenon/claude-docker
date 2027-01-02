@@ -92,7 +92,8 @@ class ContainerFixture:
             elif self.runtime == "codex":
                 (local / "config.toml").write_text("# disposable fixture\n")
             else:
-                (local / "settings.json").write_text("{}\n")
+                (local / "antigravity-cli").mkdir()
+                (local / "antigravity-cli" / "settings.json").write_text(json.dumps({"theme": "fixture-" + letter}))
             if hasattr(os, "geteuid") and os.geteuid() == 0:
                 for base, dirs, files in os.walk(workspace):
                     for item in [Path(base)] + [Path(base) / n for n in dirs + files]:

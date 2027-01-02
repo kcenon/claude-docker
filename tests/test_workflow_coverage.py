@@ -17,7 +17,7 @@ class CoverageTest(unittest.TestCase):
             return finish(report, Path(directory) / "report.json", require_complete=require_complete)
 
     def test_missing_runtime_account_scenarios_cannot_be_complete(self):
-        report = {"schema": 2, "runtimes": ["claude", "codex", "gemini"], "cases": [
+        report = {"schema": 2, "runtimes": ["claude", "codex", "agy"], "cases": [
             {"runtime": "claude", "account": 1, "name": "authenticated_session", "status": "passed"}]}
         self.assertEqual(1, self.finish(report))
         self.assertNotEqual("complete", report["status"])
@@ -39,7 +39,7 @@ class CoverageTest(unittest.TestCase):
         self.assertNotEqual("complete", report["status"])
 
     def complete_report(self):
-        runtimes = ["claude", "codex", "gemini"]
+        runtimes = ["claude", "codex", "agy"]
         report = {"schema": 2, "runtimes": runtimes,
                 "provenance": {r: {"source_commit": "1" * 40, "source_dirty": False,
                                    "source_fingerprint_sha256": "2" * 64, "image_id": "sha256:" + "3" * 64,

@@ -122,7 +122,7 @@ def runtime_command(runtime, spec, model, prompt, budget):
     if runtime == "codex":
         return [binary, "-c", 'cli_auth_credentials_store="file"', "--ask-for-approval", "never",
                 "exec", "--sandbox", "workspace-write", "--model", model, prompt]
-    return [binary, "--prompt", prompt, "--model", model, "--approval-mode", "auto_edit", "--output-format", "json"]
+    return [binary, "-p", prompt, "--model", model, "--mode", "accept-edits", "--output-format", "json"]
 
 
 def record(report, runtime, name, operation, account=None):

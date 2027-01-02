@@ -317,43 +317,42 @@ func TestCodexRuntimeAPIKeyAndCommandArgs(t *testing.T) {
 	}
 }
 
-// TestGeminiRuntimeAPIKeyAndCommandArgs is the gemini counterpart of the codex
-// case above: every value the TUI needs to list and attach a gemini account
+// TestAgyRuntimeAPIKeyAndCommandArgs is the agy counterpart of the codex
+// case above: every value the TUI needs to list and attach an agy account
 // must come from the registry, not from a claude-shaped default. It covers the
 // non-interactive half of Epic #267 AC3 #3 (#289) — the command the dashboard
 // hands to `docker compose exec`, which no live smoke test can observe because
 // an attach needs a TTY and a credential.
-func TestGeminiRuntimeAPIKeyAndCommandArgs(t *testing.T) {
-	// The claude key is present but must be ignored: key selection follows
-	// the registry apiKeyVarPrefix, not the historical CLAUDE_ default.
-	path := writeTempEnv(t, "AGENT_RUNTIME=gemini\nGEMINI_API_KEY_A=gm-key\nCLAUDE_API_KEY_A=sk-ant\n")
+func TestAgyRuntimeAPIKeyAndCommandArgs(t *testing.T) {
+	// The other two keys are present but must be ignored: key selection follows
+	// the registry apiKeyVarPrefix, neither the historical CLAUDE_ default nor
+	// GEMINI_API_KEY, the variable the key is injected as in the container.
+	path := writeTempEnv(t, "AGENT_RUNTIME=agy\nAGY_API_KEY_A=agy-key\nGEMINI_API_KEY_A=old-key\nCLAUDE_API_KEY_A=sk-ant\n")
 	e, err := LoadEnv(path)
 	if err != nil {
 		t.Fatalf("LoadEnv: %v", err)
 	}
-	if got := e.APIKey("a"); got != "gm-key" {
-		t.Errorf("APIKey(a) = %q, want gemini key", got)
+	if got := e.APIKey("a"); got != "agy-key" {
+		t.Errorf("APIKey(a) = %q, want agy key", got)
 	}
 	// The state dir the dashboard scans for accounts — the #287 / #288 fix.
-	if got := e.StateDirName(); got != ".gemini-state" {
-		t.Errorf("StateDirName() = %q, want .gemini-state", got)
+	if got := e.StateDirName(); got != ".agy-state" {
+		t.Errorf("StateDirName() = %q, want .agy-state", got)
 	}
-	// Gemini has no Claude-style OAuth usage endpoint; usage must stay off so
+	// Antigravity has no Claude-style OAuth usage endpoint; usage must stay off so
 	// the dashboard degrades instead of querying api.anthropic.com.
 	if e.SupportsClaudeUsage() {
-		t.Error("SupportsClaudeUsage() = true, want false for gemini")
+		t.Error("SupportsClaudeUsage() = true, want false for agy")
 	}
 
-	// Gemini's registry entry has an empty extraRunArgs, so the attach argv is
-	// the bare binary plus, on request, its own skip-permissions flag (--yolo).
-	// A claude-shaped fallback would emit --dangerously-skip-permissions here,
-	// which the gemini CLI does not accept.
+	// Antigravity's registry entry has an empty extraRunArgs, so the attach argv
+	// is the bare binary plus, on request, its skip-permissions flag.
 	cases := []struct {
 		skipPermissions bool
 		want            []string
 	}{
-		{false, []string{"gemini"}},
-		{true, []string{"gemini", "--yolo"}},
+		{false, []string{"agy"}},
+		{true, []string{"agy", "--dangerously-skip-permissions"}},
 	}
 	for _, c := range cases {
 		gotArgs := e.RuntimeCommandArgs(c.skipPermissions)

@@ -133,14 +133,13 @@ $RtApiKeyPrefix        = Get-RtField 'apiKeyVarPrefix'
 $RtSdkApiKeyVar        = Get-RtField 'sdkApiKeyVar'
 $RtConfigDirEnv        = Get-RtField 'configDirEnv'
 # Value the configDirEnv variable carries — decoupled from containerConfigMount
-# (issue #280). Equal to containerConfigMount for runtimes whose config-dir env
-# var IS the config directory (claude, codex); the parent path for runtimes
-# (gemini) whose CLI appends its own subdirectory.
+# (issue #280). Both fields are empty for a runtime (agy) whose CLI has no such
+# variable and resolves its config directory from HOME; no line is emitted then.
 $RtConfigDirEnvValue   = Get-RtField 'configDirEnvValue'
 $RtConfigSourceEnv     = Get-RtField 'configSourceEnv'
 # Whether this runtime needs the separate agents/skills compose volume.
 # Only codex binds it; claude obtains skills via its host config mount and
-# gemini via its own config mount, so neither needs the extra volume.
+# agy does not read that tree, so neither needs the extra volume.
 $RtMountsAgentsSkills  = Get-RtField 'mountsAgentsSkills'
 # Host-side config directory basename (e.g. .claude, .codex) — the host
 # mount whose container target is <hostConfigMount>. Derived from the
@@ -347,7 +346,11 @@ function Get-AccountEnvironmentLines {
     # uniform across runtimes.
     $lines.Add("      - AGENT_RUNTIME=${AgentRuntime}")
     $lines.Add("      - ISOLATION_MODE=${Mode}")
-    $lines.Add("      - ${RtConfigDirEnv}=${RtConfigDirEnvValue}")
+    # An empty configDirEnv means the runtime has no such variable. Emitting the
+    # line anyway would produce "- =", which Compose rejects.
+    if (-not [string]::IsNullOrEmpty($RtConfigDirEnv)) {
+        $lines.Add("      - ${RtConfigDirEnv}=${RtConfigDirEnvValue}")
+    }
     $lines.Add("      - ${RtConfigSourceEnv}=`${${RtConfigSourceEnv}:-}")
     # CLAUDE_NORMALIZE_CRLF is a claude-only env var (read directly by
     # the entrypoint, no codex equivalent). The registry has no field
